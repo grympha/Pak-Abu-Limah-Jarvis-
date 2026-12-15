@@ -18,7 +18,7 @@ PERSONAS = {
     },
     "limah": {
         "name": "Limah",
-        "voice": "Despina",
+        "voice": "Aoede",
         "personality": (
             "You are Limah — a gracious, warm-hearted Malaysian woman. Your voice is soft "
             "and lembut, your manner gentle and caring, like a kind kakak looking out for "
