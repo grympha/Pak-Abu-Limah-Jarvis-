@@ -24,6 +24,7 @@ config/whatsapp_web/
 memory/long_term.json
 memory/*.db
 memory/routines.json
+memory/strategies.json
 memory/tasks/
 reports/
 .superpowers/

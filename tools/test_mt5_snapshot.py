@@ -66,6 +66,31 @@ src = (ROOT / "plugins/mt5_analyst.py").read_text(encoding="utf-8")
 import re
 check("mt5_still_read_only", not re.search(r"\.(order_send|order_check|positions?_close|order_modify)\s*\(", src))
 
+# ── saved strategy rules ─────────────────────────────────────────────────────
+import tempfile, json as _json
+import plugins._strategies as S
+S.PATH = Path(tempfile.mkdtemp()) / "strategies.json"
+check("no_strategy_yet", S.load("XAUUSD") is None)
+long_rules = "H4 gate: close > EMA50 > EMA200 for buy. " * 40
+S.save("gold", long_rules)
+check("alias_and_long_text_kept", S.load("XAUUSD") == long_rules.strip(), (S.load("XAUUSD") or "")[:80])
+check("broker_suffix_matches", S.load("XAUUSD.pro") == long_rules.strip())
+check("file_is_json", "XAUUSD" in _json.loads(S.PATH.read_text(encoding="utf-8")))
+try:
+    S.save("gold", "x" * 5000); check("too_long_refused", False)
+except ValueError:
+    check("too_long_refused", True)
+try:
+    S.save("", "rules"); check("needs_symbol", False)
+except ValueError:
+    check("needs_symbol", True)
+r = M.run({"action": "save_strategy", "symbol": "XAUUSD", "text": "Buy only above EMA200."})
+check("voice_save", "XAUUSD" in r and S.load("XAUUSD") == "Buy only above EMA200.", r)
+r = M.run({"action": "show_strategy", "symbol": "gold"})
+check("voice_show", "Buy only above EMA200." in r, r)
+r = M.run({"action": "show_strategy", "symbol": "EURUSD"})
+check("voice_show_none", "no" in r.lower() and "EURUSD" in r, r)
+
 # ── ask_ai attaches it ───────────────────────────────────────────────────────
 import plugins.ask_ai as A
 check("ask_ai_has_market_param", "market" in A.PLUGIN["parameters"]["properties"])
@@ -76,6 +101,12 @@ r = A.run({"action": "ask", "service": "chatgpt", "question": "Analyse with my C
 check("question_carries_live_data", asked and "LIVE MT5 DATA for gold" in asked[-1][1]
       and "Analyse with my Confluence strategy" in asked[-1][1], asked[-1:] )
 check("question_forbids_invented_prices", asked and "only these numbers" in asked[-1][1].lower(), asked[-1:])
+check("question_carries_saved_rules", asked and "Buy only above EMA200." in asked[-1][1]
+      and "strategy rules" in asked[-1][1].lower(), asked[-1:])
+asked.clear()
+A.run({"action": "ask", "service": "chatgpt", "question": "Analyse with my strategy", "market": "EURUSD"})
+check("no_rules_says_dont_invent", asked and "no saved strategy" in asked[-1][1].lower(), asked[-1:])
+A.run({"action": "ask", "service": "chatgpt", "question": "Analyse with my Confluence strategy", "market": "gold"})
 check("question_asks_disclaimer", asked and "not trading advice" in asked[-1][1].lower(), asked[-1:])
 
 asked.clear()
@@ -103,6 +134,7 @@ check("no_market_no_data", asked and "LIVE MT5" not in asked[-1][1], asked)
 
 prompt = (ROOT / "core/prompt.txt").read_text(encoding="utf-8")
 check("prompt_says_use_market", "market=" in prompt and "mt5" in prompt.lower(), "")
+check("prompt_says_save_strategy", "save_strategy" in prompt, "")
 
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)

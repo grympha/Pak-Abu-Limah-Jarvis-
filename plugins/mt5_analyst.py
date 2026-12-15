@@ -45,12 +45,15 @@ PLUGIN = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "enum": ["analyze", "multi", "movers", "price", "account", "history"],
+                "enum": ["analyze", "multi", "movers", "price", "account", "history",
+                         "save_strategy", "show_strategy"],
                 "description": (
                     "analyze = one symbol on one timeframe; multi = one symbol on "
                     "daily, 4-hour and 1-hour; movers = biggest moves today; "
                     "price = current quote; account = balance and open positions; "
-                    "history = closed-trade statistics."
+                    "history = closed-trade statistics; save_strategy = keep the "
+                    "user's own trading rules for a symbol (text, in full, in their "
+                    "words); show_strategy = read them back."
                 ),
             },
             "symbol": {"type": "STRING",
@@ -60,6 +63,9 @@ PLUGIN = {
                           "description": "For analyze: M1, M5, M15, M30, H1, H4, "
                                          "D1, W1 or MN1 (default H4). Spoken forms "
                                          "like '4 hour' or 'daily' are fine."},
+            "text": {"type": "STRING",
+                     "description": "For save_strategy: the user's complete rules for "
+                                    "this symbol, in full. Replaces the saved ones."},
             "days": {"type": "INTEGER",
                      "description": "For history: how many days back (default 30)."},
         },
@@ -560,8 +566,26 @@ def _show(player, title: str, text: str) -> None:
             pass
 
 
+def _save_strategy(p, player) -> str:
+    from plugins import _strategies as S
+    k = S.save(p.get("symbol") or "", p.get("text") or "")
+    _show(player, f"{k} strategy saved", S.load(k) or "")
+    return f"Saved your {k} strategy. I'll send it with every {k} question to ChatGPT or Claude."
+
+
+def _show_strategy(p, player) -> str:
+    from plugins import _strategies as S
+    k = S.key(p.get("symbol") or "")
+    text = S.load(k) if k else None
+    if not text:
+        return f"There's no saved strategy for {k or 'that symbol'} yet."
+    _show(player, f"{k} strategy", text)
+    return f"Your {k} strategy: {text}"
+
+
 _ACTIONS = {"analyze": _analyze, "multi": _multi, "movers": _movers,
-            "price": _price, "account": _account, "history": _history}
+            "price": _price, "account": _account, "history": _history,
+            "save_strategy": _save_strategy, "show_strategy": _show_strategy}
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:

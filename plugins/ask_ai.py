@@ -288,6 +288,18 @@ def _with_market(question: str, market: str) -> str:
         return question
     from plugins.mt5_analyst import snapshot
     data = snapshot(market)
+    try:
+        from plugins import _strategies
+        rules = _strategies.load(market)
+        k = _strategies.key(market)
+    except Exception:
+        rules, k = None, market
+    if rules:
+        data += (f"\n\nTHE USER'S OWN STRATEGY RULES for {k} (saved by the user; judge by "
+                 f"these exactly, and say which rule each point comes from):\n{rules}")
+    else:
+        data += (f"\n\nNo saved strategy for {k}. If the question says 'my strategy', say its "
+                 f"rules are not known and ask for them; do not invent rules.")
     return (f"{data}\n\n"
             f"Use only these numbers for prices, indicators and levels. If something the "
             f"analysis needs is not here, say it is missing; do not invent or estimate it. "
