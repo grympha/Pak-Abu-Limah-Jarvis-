@@ -572,7 +572,8 @@ class AppearanceOverlay(QFrame):
             grid.addWidget(w, rowi[0], 1)
             rowi[0] += 1
 
-        self._centre = _Seg((("deck", "ARC CORE"), ("core", "REACTOR"), ("face", "FACE")), centre)
+        self._centre = _Seg((("keris", "KERIS"), ("pendekar", "PENDEKAR"), ("deck", "ARC CORE"),
+                             ("core", "REACTOR"), ("face", "FACE")), centre)
         self._centre.picked.connect(self.centre_picked.emit)
         row("CENTRE", self._centre)
 

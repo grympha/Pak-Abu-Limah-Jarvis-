@@ -41,6 +41,7 @@ from gui.theme import (
 
 from gui.style import blend, chamfer, px_font, with_alpha
 from core.i18n import label
+from gui.emblems import EMBLEMS, paint_arch
 from gui.malaysia_art import paint_bunga_raya_ring, paint_songket
 
 try:
@@ -515,6 +516,9 @@ class HudCanvas(QWidget):
             k = 2.3 if LOOK.hud else 2.12
             r = min(W * (0.33 if LOOK.hud else 0.36), band_h / k)
             return cx, band_t + band_h / 2.0, r
+        if self.hud_style in EMBLEMS:   # PAK ABU: keris / pendekar in the arch
+            r = max(8.0, min(W * 0.27, band_h * 0.34))
+            return cx, band_t + band_h * 0.56, r
         fw = min(W, H)
         if self.hud_style == "face" and self._avatar is not None:
             r_head = min(fw * 0.355, band_h / (self._avatar.SPAN + 0.08))
@@ -980,7 +984,13 @@ class HudCanvas(QWidget):
             self._paint_atmosphere(p, W, H)
         fw = min(W, H)
 
-        if self.hud_style == "deck":
+        if self.hud_style in EMBLEMS:
+            gx, gy, r = self.core_geometry()
+            top = gy - r * 1.78
+            paint_arch(p, QRectF(gx - r * 1.5, top, r * 3.0, (band_t + band_h + 26) - top))
+            live = (self.speaking or self.state == "LISTENING") and not self.muted
+            EMBLEMS[self.hud_style](p, gx, gy, r, self._amp_disp, live)
+        elif self.hud_style == "deck":
             gx, gy, r = self.core_geometry()
             self._paint_deck(p, gx, gy, r)
         elif self._avatar is not None and self.hud_style == "face":
@@ -1011,7 +1021,8 @@ class HudCanvas(QWidget):
         # PAK ABU: the bunga raya ring round whichever centrepiece is shown
         try:
             gx, gy, gr = self.core_geometry()
-            paint_bunga_raya_ring(p, gx, gy, gr, self._mphase)
+            if self.hud_style not in EMBLEMS:
+                paint_bunga_raya_ring(p, gx, gy, gr, self._mphase)
         except Exception:
             pass                        # cosmetics never take the HUD down
 
