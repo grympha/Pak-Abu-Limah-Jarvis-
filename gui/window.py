@@ -135,6 +135,10 @@ class MainWindow(QMainWindow):
         _ui_color = (_cfg.get("ui_color") or "").strip()
         if _ui_color and _ui_color.lower() != DEFAULT_UI_COLOR:
             apply_ui_accent(_ui_color)
+        # PAK ABU: the Rumah Kayu colours (night or day) win over the accent.
+        if LOOK.rumah:
+            from gui.rumah_theme import apply_mode, mode_for
+            apply_mode(mode_for(time.localtime().tm_hour, LOOK.get("daymode")))
 
         self.setWindowTitle(f"{_display} — {APP_VERSION}")
         self.setMinimumSize(_MIN_W, _MIN_H)
@@ -378,6 +382,8 @@ class MainWindow(QMainWindow):
 
         root.addLayout(body, stretch=1)
         root.addWidget(self._build_footer())
+        if LOOK.rumah:
+            self._build_rumah(root, body, _cfg)
 
         # Quick-access drawer (floating overlay, built after central widget layout is done)
         self._quick_drawer = self._build_quick_drawer()
@@ -1217,6 +1223,13 @@ class MainWindow(QMainWindow):
         rate = f"{net * 1024:.0f} KB/s" if net < 1.0 else f"{net:.1f} MB/s"
         self._net_panel.set_code(rate)
         self._row_net.set_value(rate)
+        if hasattr(self, "_computer_card"):
+            try:
+                root = os.environ.get("SystemDrive", "C:") + "\\" if _OS == "Windows" else "/"
+                disk = psutil.disk_usage(root).percent
+            except Exception:
+                disk = 0
+            self._computer_card.set_values(cpu, mem, disk)
         # The centre core carries the same readings on its own arcs.
         try:
             self.hud.set_readouts(cpu, mem, rate)
@@ -1314,6 +1327,11 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_left_panel"):
             self._left_panel.setVisible(any(
                 LOOK.module_on(k) for k in ("systems", "windows", "network", "status", "tasks")))
+        if hasattr(self, "_rumah_left"):
+            self._left_panel.hide()
+            self._right_panel.hide()
+            self._rumah_left.setFixedWidth(max(240, min(320, int(W * 0.21))))
+            self._chat.setFixedWidth(max(290, min(400, int(W * 0.26))))
         QTimer.singleShot(0, self._update_connectors)
 
     def _refresh_identity_rows(self) -> None:
@@ -1791,6 +1809,8 @@ class MainWindow(QMainWindow):
         threading.Thread(target=work, name="deck-apps", daemon=True).start()
 
     def _show_apps(self, apps: list) -> None:
+        if hasattr(self, "_computer_card"):
+            self._computer_card.set_windows(len(apps))
         self._app_tiles.set_apps(apps)
         self._apps_panel.set_code(f"{len(apps)} OPEN" if apps else "")
 
@@ -1843,7 +1863,10 @@ class MainWindow(QMainWindow):
         cw = self.centralWidget()
         h = drawer.sizeHint().height()
         top_min = self._header.height() + 2 if hasattr(self, "_header") else 60
-        if hasattr(self, "_dock"):
+        if hasattr(self, "_stairs"):
+            bottom = self._stairs.mapTo(cw, QPoint(0, 0)).y() + 6
+            top = max(top_min, bottom - h)
+        elif hasattr(self, "_dock"):
             bottom = self._dock.mapTo(cw, QPoint(0, 0)).y() + 6
             top = max(top_min, bottom - h)
         else:
@@ -1855,7 +1878,8 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_quick_drawer"):
             left = 12
             try:
-                left = self._drawer_btn.mapTo(self.centralWidget(), QPoint(0, 0)).x() - 8
+                anchor = self._stairs.tiles["setup"] if hasattr(self, "_stairs") else self._drawer_btn
+                left = anchor.mapTo(self.centralWidget(), QPoint(0, 0)).x() - 8
             except Exception:
                 pass
             self._place_drawer(self._quick_drawer, left)
@@ -1865,8 +1889,8 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_ctrl_drawer"):
             left = 12
             try:
-                left = max(12, self._ctrl_btn.mapTo(self.centralWidget(),
-                                                    QPoint(0, 0)).x() - 8)
+                anchor = self._stairs.tiles["controls"] if hasattr(self, "_stairs") else self._ctrl_btn
+                left = max(12, anchor.mapTo(self.centralWidget(), QPoint(0, 0)).x() - 8)
             except Exception:
                 pass
             self._place_drawer(self._ctrl_drawer, left)
@@ -2391,6 +2415,101 @@ class MainWindow(QMainWindow):
         self._refresh_status_strip()
         return dock
 
+    # ── PAK ABU: the Rumah Kayu layout ───────────────────────────────────────
+    def _build_rumah(self, root, body, cfg: dict) -> None:
+        """Header, prayer and computer cards, the centre with the ask bar under
+        it, the chat, and the stair dock. The old panels are still built
+        (other code reads them) but hidden."""
+        from gui.rumah import AskBar, ChatView, ComputerCard, PrayerCard, RumahHeader, StairDock
+        for w in (self._header, self._left_panel, self._right_panel, self._dock):
+            w.hide()
+        emblem = self.hud.hud_style if self.hud.hud_style in ("keris", "pendekar") else "keris"
+        self._rumah_header = RumahHeader(self._assistant_name, str(cfg.get("user_name") or ""),
+                                         emblem, self._set_language)
+        root.insertWidget(0, self._rumah_header)
+
+        left = QWidget()
+        left.setStyleSheet("background: transparent;")
+        lv = QVBoxLayout(left)
+        lv.setContentsMargins(0, 0, 0, 0)
+        lv.setSpacing(14)
+        self._prayer_card = PrayerCard()
+        self._computer_card = ComputerCard()
+        lv.addWidget(self._prayer_card, 3)
+        lv.addWidget(self._computer_card, 2)
+        self._rumah_left = left
+        body.insertWidget(0, left)
+
+        body.removeWidget(self._center_split)
+        mid = QWidget()
+        mid.setStyleSheet("background: transparent;")
+        mv = QVBoxLayout(mid)
+        mv.setContentsMargins(0, 0, 0, 0)
+        mv.setSpacing(10)
+        mv.addWidget(self._center_split, 1)
+        self._ask = AskBar(self._input, on_attach=self._drop_zone._browse, on_mic=self._toggle_mute,
+                           on_stop=self._do_interrupt, ai_name=self._assistant_name)
+        ask_row = QHBoxLayout()
+        ask_row.addStretch(1)
+        ask_row.addWidget(self._ask, 6)
+        ask_row.addStretch(1)
+        mv.addLayout(ask_row)
+        body.insertWidget(body.indexOf(self._right_panel), mid, 5)
+
+        self._chat = ChatView(self._assistant_name)
+        body.addWidget(self._chat)
+        self._log._sig.connect(self._chat.add_line)
+
+        def drawer(which: str):
+            btn = self._drawer_btn if which == "setup" else self._ctrl_btn
+            panel = self._quick_drawer if which == "setup" else self._ctrl_drawer
+            want = not panel.isVisible()
+            btn.setChecked(want)
+            (self._toggle_drawer if which == "setup" else self._toggle_controls)(want)
+
+        self._stairs = StairDock({
+            "setup": lambda: drawer("setup"), "controls": lambda: drawer("controls"),
+            "look": lambda: self._open_appearance(), "plugins": lambda: self._open_plugin_manager(),
+            "memory": lambda: self._open_memory_panel(), "screen": lambda: self._toggle_fullscreen(),
+        })
+        root.addWidget(self._stairs)
+
+        self._prayer_card.on_hijri = self._rumah_header.set_hijri
+        self._prayer_card.start()
+        self._daymode_tmr = QTimer(self)
+        self._daymode_tmr.timeout.connect(self._tick_daymode)
+        self._daymode_tmr.start(60 * 1000)
+        self._ask.set_muted(self._muted)
+
+    def _tick_daymode(self) -> None:
+        """Night or day colours, by the clock or the user's choice."""
+        if not hasattr(self, "_rumah_header"):
+            return
+        from gui.rumah import restyle_labels
+        from gui.rumah_theme import apply_mode, mode_for
+        if apply_mode(mode_for(time.localtime().tm_hour, LOOK.get("daymode"))):
+            restyle_labels(self.centralWidget())
+            self._rumah_header.switch.refresh()
+            self.centralWidget().update()
+            for w in self.centralWidget().findChildren(QWidget):
+                w.update()
+
+    def _set_language(self, tag: str) -> None:
+        """English or Bahasa Melayu for the window, at once."""
+        from gui.rumah_theme import set_language
+        try:
+            set_language(tag)
+        except Exception as e:
+            self._log.append_log(f"ERR: Language not saved — {e}")
+            return
+        for name in ("_rumah_header", "_prayer_card", "_computer_card", "_chat", "_ask", "_stairs"):
+            w = getattr(self, name, None)
+            if w is not None:
+                w.retranslate()
+        self.hud.update()
+        if hasattr(self, "_state_chip"):
+            self._state_chip.update()
+
     # ── Mark 58: modules, lines to the core, start-up, appearance ────────────
     def _modules(self):
         """(look key, panel, side) for every panel that stands round the core."""
@@ -2446,6 +2565,11 @@ class MainWindow(QMainWindow):
             print(f"[HUD] start-up build skipped: {e}")
 
     def _on_look_changed(self, key: str) -> None:
+        if key == "daymode":
+            self._tick_daymode()
+        elif key == "panels":
+            from gui.rumah import tr
+            self._log.append_log("SYS: " + tr("rumah.look.restart"))
         self._fit_side_columns()
         root = self.centralWidget()
         root.update()
@@ -2468,6 +2592,7 @@ class MainWindow(QMainWindow):
         ov.centre_picked.connect(self._set_hud_style)
         ov.accent_picked.connect(self._set_accent)
         ov.custom_colour.connect(self._open_customize)
+        ov.language_picked.connect(self._set_language)
         ov.closed.connect(lambda o=ov: self._appearance_closed(o))
         self._appearance_overlay = ov
         self._centre_overlay(ov)
@@ -2486,6 +2611,8 @@ class MainWindow(QMainWindow):
         save_hud_style(style)
         self.hud.hud_style = style
         self.hud.update()
+        if hasattr(self, "_rumah_header") and style in ("keris", "pendekar"):
+            self._rumah_header.set_emblem(style)
         self._refresh_hud_btn()
         QTimer.singleShot(0, self._update_connectors)
 
@@ -3189,6 +3316,8 @@ class MainWindow(QMainWindow):
             self._mute_btn.set_look("mic_off", "MIC MUTED", "MUTED_C")
         else:
             self._mute_btn.set_look("mic", "MIC ACTIVE", "GREEN")
+        if hasattr(self, "_ask"):
+            self._ask.set_muted(self._muted)
         self._refresh_status_strip()
 
     def _send(self):

@@ -132,3 +132,42 @@ def paint_bunga_raya_ring(p: QPainter, cx: float, cy: float, r: float, phase: fl
         p.setBrush(QBrush(gold))
         p.drawEllipse(QRectF(fx - size * 0.14, fy - size * 0.14, size * 0.28, size * 0.28))
     p.restore()
+
+
+def paint_wood(p: QPainter, W: float, H: float) -> None:
+    """Vertical teak planks with a faint grain, in the palette's own browns."""
+    w, h = int(W), int(H)
+    if w < 2 or h < 2:
+        return
+    import random
+    rnd = random.Random(1957)
+    base, light, dark = QColor(C.BG), QColor(C.PANEL2), QColor(C.DARK)
+    p.save()
+    x = 0.0
+    while x < w:
+        pw = rnd.uniform(38, 74)
+        c = QColor(base)
+        mix = rnd.uniform(-0.5, 0.6)
+        other = light if mix > 0 else dark
+        k = abs(mix) * 0.45
+        c.setRgbF(c.redF() * (1 - k) + other.redF() * k, c.greenF() * (1 - k) + other.greenF() * k,
+                  c.blueF() * (1 - k) + other.blueF() * k)
+        p.fillRect(QRectF(x, 0, pw, h), c)
+        grain = QColor(dark)
+        grain.setAlphaF(0.22)
+        p.setPen(QPen(grain, 1.0))
+        for _ in range(int(pw / 7)):
+            gx = x + rnd.uniform(3, pw - 3)
+            path = QPainterPath(QPointF(gx, 0))
+            amp, per = rnd.uniform(1.0, 3.5), rnd.uniform(140, 320)
+            y = 0.0
+            while y < h:
+                y += 24
+                path.lineTo(gx + amp * math.sin(y / per * 2 * math.pi), y)
+            p.drawPath(path)
+        seam = QColor(dark)
+        seam.setAlphaF(0.55)
+        p.setPen(QPen(seam, 1.2))
+        p.drawLine(QPointF(x, 0), QPointF(x, h))
+        x += pw
+    p.restore()

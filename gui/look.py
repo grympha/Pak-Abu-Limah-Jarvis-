@@ -156,6 +156,9 @@ def _render_ground(W: int, H: int, dpr: float, lines, core) -> QPixmap:
     lg.setColorAt(1.0, qcol(C.BG))
     p.fillRect(QRectF(0, 0, W, H), QBrush(lg))
 
+    if LOOK.rumah:                      # PAK ABU: teak planks under everything
+        from gui.malaysia_art import paint_wood
+        paint_wood(p, W, H)
     kind = LOOK.get("backdrop", "songket")
     if kind == "songket":
         from gui.malaysia_art import paint_songket
@@ -518,6 +521,7 @@ class AppearanceOverlay(QFrame):
     centre_picked = pyqtSignal(str)       # hud_style
     accent_picked = pyqtSignal(str)       # "#rrggbb"
     custom_colour = pyqtSignal()          # open the colour wheel
+    language_picked = pyqtSignal(str)     # PAK ABU: "en" / "ms"
     closed = pyqtSignal()
 
     def __init__(self, centre: str, accent: str, parent=None):
@@ -606,7 +610,14 @@ class AppearanceOverlay(QFrame):
             row(label, s)
             return s
 
-        seg("panels", (("hud", "HUD"), ("classic", "CLASSIC")), "PANELS")
+        seg("panels", (("rumah", "RUMAH KAYU"), ("hud", "HUD"), ("classic", "CLASSIC")), "PANELS")
+        # PAK ABU: night/day colours for Rumah Kayu, and the window language
+        from gui.rumah import tr as _tr
+        from gui.rumah_theme import language as _language
+        seg("daymode", (("auto", "AUTO"), ("malam", "MALAM"), ("siang", "SIANG")), _tr("rumah.look.mode"))
+        self._lang = _Seg((("en", "ENGLISH"), ("ms", "BAHASA MELAYU")), _language())
+        self._lang.picked.connect(self.language_picked.emit)
+        row(_tr("rumah.look.language"), self._lang)
         seg("backdrop", (("songket", "SONGKET"), ("grid", "GRID"), ("hex", "HEX"), ("stars", "STARS"), ("plain", "PLAIN")),
             "BACKGROUND")
         seg("motion", (("full", "FULL"), ("calm", "CALM"), ("off", "STILL")), "MOTION")
