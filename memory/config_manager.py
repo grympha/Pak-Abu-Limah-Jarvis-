@@ -144,7 +144,7 @@ def save_assistant_config(assistant_name: str, user_name: str) -> None:
 # ── Assistant voice ──────────────────────────────────────────────────────────
 # Gemini Live prebuilt voices. Names are proper nouns — identical in every
 # language, so this list is safe to show verbatim in any locale.
-AVAILABLE_VOICES = ["Charon", "Puck", "Kore", "Fenrir", "Aoede", "Sulafat", "Despina"]  # PAK ABU: Aoede = Limah (Sulafat, Despina tried)
+AVAILABLE_VOICES = ["Charon", "Puck", "Kore", "Fenrir", "Aoede", "Sulafat", "Despina"]  # PAK ABU: Sulafat = Limah (Despina, Aoede tried)
 DEFAULT_VOICE    = "Charon"
 
 
