@@ -2449,10 +2449,10 @@ class MainWindow(QMainWindow):
         mv.addWidget(self._center_split, 1)
         self._ask = AskBar(self._input, on_attach=self._drop_zone._browse, on_mic=self._toggle_mute,
                            on_stop=self._do_interrupt, ai_name=self._assistant_name)
+        self._ask.setMaximumWidth(640)
         ask_row = QHBoxLayout()
-        ask_row.addStretch(1)
-        ask_row.addWidget(self._ask, 6)
-        ask_row.addStretch(1)
+        ask_row.setContentsMargins(6, 0, 6, 0)
+        ask_row.addWidget(self._ask, 1)
         mv.addLayout(ask_row)
         body.insertWidget(body.indexOf(self._right_panel), mid, 5)
 
