@@ -2730,6 +2730,9 @@ class JarvisLive:
             hide = self.ui.hide_confirm,
             log  = self.ui.write_log,
         )
+        # PAK ABU: a confirmed or cancelled risky action is said out loud.
+        from core import policy as _policy
+        _policy.bind_reporter(self.plugin_say)
         set_trim_notifier(self.ui.write_log)
 
         # Tell the device picker the exact rates the streams open at, from the

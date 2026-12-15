@@ -159,7 +159,11 @@ class ActionRegistry:
         if rec is None or not rec.valid:
             return f"Action '{name}' is not available."
         try:
-            return _call_handler(rec.handler, parameters, ctx or {}) or "Done."
+            # PAK ABU: risky calls wait for the on-screen CONFIRM (core/policy).
+            from core import policy
+            return policy.guard(
+                name, parameters,
+                lambda: _call_handler(rec.handler, parameters, ctx or {}) or "Done.")
         except Exception as e:
             self._logger(f"Action '{name}' crashed during run(): {e}")
             traceback.print_exc()

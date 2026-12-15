@@ -15,6 +15,7 @@ through the same check.
 from __future__ import annotations
 
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -124,3 +125,54 @@ def _classify(tool: str, p: dict) -> Optional[Gate]:
         return None
 
     return None
+
+
+# ── Applying it ──────────────────────────────────────────────────────────────
+
+def _print_say(text: str) -> None:
+    print(f"[Policy] {text}")
+
+
+_say: Callable[[str], None] = _print_say
+_seq = 0
+_seq_lock = threading.Lock()
+
+
+def bind_reporter(say: Optional[Callable[[str], None]]) -> None:
+    """How a confirmed or cancelled action is told to the user once it has
+    happened. main.py binds Pak Abu's speech channel (plugin_say)."""
+    global _say
+    _say = say or _print_say
+
+
+def _speak(text: str) -> None:
+    try:
+        _say(text)
+    except Exception as e:
+        print(f"[Policy] could not report: {e}")
+
+
+def guard(tool: str, params: dict, execute: Callable[[], str]) -> str:
+    """Run `execute` now, or hold it behind the on-screen CONFIRM when the call
+    is risky. `execute` is the raw call, so a confirmed run is never gated
+    again."""
+    gate = classify(tool, params)
+    if gate is None:
+        return execute()
+
+    from core import confirm
+    global _seq
+    with _seq_lock:
+        _seq += 1
+        key = f"{tool}:{_seq}"
+
+    def _report(result: str) -> None:
+        _speak(f"Tell the user in one short sentence: done — {gate.title}. "
+               f"Result: {str(result)[:300]}")
+
+    def _cancelled() -> None:
+        _speak(f"Tell the user in one short sentence: Cancelled — {gate.title} "
+               f"was not done.")
+
+    return confirm.request(key=key, title=gate.title, detail=gate.detail,
+                           run=execute, report=_report, on_cancel=_cancelled)
