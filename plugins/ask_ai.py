@@ -50,6 +50,9 @@ PLUGIN = {
             "action":   {"type": "STRING", "description": "ask | status | sign_in (default ask)"},
             "service":  {"type": "STRING", "description": "claude | chatgpt | grok"},
             "question": {"type": "STRING", "description": "The question, in the user's words, for action=ask"},
+            "market":   {"type": "STRING", "description": "For any question about a market, symbol or trade "
+                         "setup: the symbol (e.g. 'XAUUSD', 'gold'). Live numbers are read from the "
+                         "user's MT5 (read-only) and sent with the question."},
         },
         "required": [],
     },
@@ -278,6 +281,25 @@ def _sign_in(service: str) -> str:
             f"{info['label']} account; your browser may open for it.")
 
 
+def _with_market(question: str, market: str) -> str:
+    """The question, with the user's live MT5 numbers in front when a market
+    is named. Raises when MT5 cannot give them: no data, no question."""
+    if not market:
+        return question
+    from plugins.mt5_analyst import snapshot
+    data = snapshot(market)
+    return (f"{data}\n\n"
+            f"Use only these numbers for prices, indicators and levels. If something the "
+            f"analysis needs is not here, say it is missing; do not invent or estimate it. "
+            f"End with: Analysis of the user's MT5 data, not trading advice.\n\n"
+            f"Question: {question}")
+
+
+def _no_market(label: str, e: Exception) -> str:
+    return (f"I didn't ask {label}, because I couldn't read MetaTrader 5: {e}. "
+            f"Open MT5 and log in, then ask again.")
+
+
 def _speaker() -> str:
     """Whoever is speaking now: Pak Abu or Limah."""
     try:
@@ -318,13 +340,31 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if service in _UNSAFE:
             return _UNSAFE[service]
 
+        market = str(p.get("market") or "").strip()
+
         from core import outcome
 
         if player is None:
-            return outcome.untrusted(label, _ask(service, question))
+            try:
+                full = _with_market(question, market)
+            except Exception as e:
+                return _no_market(label, e)
+            return outcome.untrusted(label, _ask(service, full))
 
         def _work():
-            answer = _ask(service, question)
+            try:
+                full = _with_market(question, market)
+            except Exception as e:
+                msg = _no_market(label, e)
+                try:
+                    player.write_log(f"{_speaker()}: {msg}")
+                    say = getattr(player, "request_say", None)
+                    if say:
+                        say(f"Tell the user, in their language: {msg}")
+                except Exception as e2:
+                    print(f"[ask_ai] could not report: {e2}")
+                return
+            answer = _ask(service, full)
             try:
                 player.show_content(f"{label} says", answer[:4000])
                 player.write_log(f"{_speaker()}: {label} answered.")

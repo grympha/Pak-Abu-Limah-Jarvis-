@@ -334,6 +334,60 @@ def _study_speech(s: dict) -> str:
             f"ATR {_fmt(s['atr'], d)}.{lv} Details are in the panel.")
 
 
+def _macd(close, fast=12, slow=26, sig=9):
+    line = _ema(close, fast) - _ema(close, slow)
+    signal = _ema(line, sig)
+    return line, signal, line - signal
+
+
+def snapshot(symbol_text: str, timeframes=("H4", "H1", "M15")) -> str:
+    """Live numbers for ChatGPT or Claude to analyse: quote, then per timeframe
+    the last closed bar, EMAs, RSI, MACD, ATR and levels, then open positions on
+    the symbol. Read-only. Raises RuntimeError / ValueError when MT5 cannot
+    give them, so nobody analyses a market without its data."""
+    with _MT5() as mt5:
+        sym = _need_symbol(mt5, {"symbol": symbol_text})
+        tick = mt5.symbol_info_tick(sym)
+        info = mt5.symbol_info(sym)
+        d = info.digits if info else 5
+        out = [f"LIVE MT5 DATA — read just now from the user's MetaTrader 5 terminal (read-only).",
+               f"Symbol {sym}"]
+        if tick:
+            when = datetime.fromtimestamp(int(tick.time), tz=timezone.utc)
+            spread = round((tick.ask - tick.bid) / info.point) if info and info.point else 0
+            out.append(f"Quote: bid {_fmt(tick.bid, d)}  ask {_fmt(tick.ask, d)}  spread {spread} points  "
+                       f"(server time {when:%Y-%m-%d %H:%M})")
+        else:
+            out.append("Quote: none right now (market may be closed)")
+        for code in timeframes:
+            tf = getattr(mt5, f"TIMEFRAME_{code}")
+            s = _study(mt5, sym, code, tf)
+            r = _rates(mt5, sym, tf, 400)
+            c = r["close"].astype(float)
+            line, sig, hist = _macd(c)
+            cross = ("bullish (line above signal)" if line[-1] > sig[-1] else "bearish (line below signal)")
+            if (line[-2] - sig[-2]) * (line[-1] - sig[-1]) < 0:
+                cross += ", crossed on the latest bar"
+            closed = datetime.fromtimestamp(int(r["time"][-2]), tz=timezone.utc)
+            out += [
+                "",
+                f"[{code}] last closed bar {closed:%Y-%m-%d %H:%M}: close {_fmt(c[-2], d)} · forming bar {_fmt(c[-1], d)}",
+                f"  EMA20 {_fmt(s['ema20'], d)}  EMA50 {_fmt(s['ema50'], d)}  EMA200 {_fmt(s['ema200'], d)}",
+                f"  RSI(14) {s['rsi']:.1f}  ·  ATR(14) {_fmt(s['atr'], d)}  ·  trend {s['trend']} (score {s['score']:+d}/4)",
+                f"  MACD(12,26,9) line {line[-1]:.{d}f}  signal {sig[-1]:.{d}f}  hist {hist[-1]:.{d}f} — {cross}",
+                "  Resistance: " + (", ".join(_fmt(v, d) for v, _n in s["above"]) or "none nearby"),
+                "  Support: " + (", ".join(_fmt(v, d) for v, _n in s["below"]) or "none nearby"),
+            ]
+        pos = mt5.positions_get(symbol=sym) or ()
+        out.append("")
+        out.append(f"Open positions on {sym}: {len(pos)}")
+        for x in pos[:10]:
+            side = "buy" if getattr(x, "type", 0) == 0 else "sell"
+            out.append(f"  {side} {x.volume} @ {_fmt(x.price_open, d)}  SL {_fmt(x.sl or None, d)}  "
+                       f"TP {_fmt(x.tp or None, d)}  P/L {x.profit:+.2f}")
+    return "\n".join(out)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 #  Actions
 # ─────────────────────────────────────────────────────────────────────────────
