@@ -2863,11 +2863,13 @@ class JarvisLive:
                     if self._wake_enabled and wake_ok and (first_connect or not self._awake):
                         self._awake = False
                         self.ui.set_state("SLEEPING")
-                        self.ui.write_log("SYS: JARVIS online — sleeping. Say 'Hey Jarvis' to wake me.")
+                        from core.i18n import t as _t
+                        self.ui.write_log("SYS: " + _t("ui.log.online_sleeping", name=self._asst_name, phrase="Hey Jarvis"))
                     else:
                         self._awake = True
                         self.ui.set_state("LISTENING")
-                        self.ui.write_log("SYS: JARVIS online.")
+                        from core.i18n import t as _t
+                        self.ui.write_log("SYS: " + _t("ui.log.online", name=self._asst_name))
 
                     # What this machine will not permit, said once, on screen.
                     #

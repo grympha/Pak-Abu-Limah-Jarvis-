@@ -54,5 +54,9 @@ check("prompt_uses_malaysian_time", "Malaysian time" in prompt)
 check("prompt_malaysian_news_first", all(w in prompt for w in ("Bernama", "The Star", "Berita Harian")))
 check("prompt_points_to_malaysia_tool", "malaysia" in prompt and "prayer" in prompt)
 
+check("dial_has_no_old_name", "MARK  LVIII" not in src("gui/hud.py"))
+mainsrc = src("main.py")
+check("online_log_uses_name", 'write_log("SYS: JARVIS online' not in mainsrc and 't("ui.log.online"' in mainsrc)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)
