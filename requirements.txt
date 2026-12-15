@@ -150,3 +150,6 @@ av>=12            # Video summarizer: reads the sound of a video file
 # Not installed by default (about 50 MB): the Push-up counter's body tracking.
 #   pip install mediapipe
 MetaTrader5; sys_platform == "win32"   # LOCAL: plugins/mt5_analyst.py (read-only MT5 analysis)
+
+# Pak Abu: Malaysian public holidays (plugins/malaysia.py), offline
+holidays>=0.60,<1
