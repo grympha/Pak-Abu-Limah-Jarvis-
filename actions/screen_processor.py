@@ -159,6 +159,17 @@ def _capture_camera() -> tuple[bytes, str]:
     if not _CV2:
         raise RuntimeError("OpenCV (cv2) is not installed. Run: pip install opencv-python")
 
+    # PAK ABU: while hand gestures run they hold the camera; use their frame.
+    try:
+        from core.gestures import latest_frame
+        shared = latest_frame()
+    except Exception:
+        shared = None
+    if shared is not None:
+        ok, buf = cv2.imencode(".jpg", shared, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        if ok:
+            return buf.tobytes(), "image/jpeg"
+
     index   = _get_camera_index()
     backend = _cv2_backend()
     cap     = cv2.VideoCapture(index, backend)

@@ -166,6 +166,11 @@ def save_voice(voice_name: str) -> None:
     _write_config(data)
 
 
+def get_gestures_enabled() -> bool:
+    """PAK ABU: hand gestures through the webcam (off unless switched on)."""
+    return bool(load_api_keys().get("gestures_enabled", False))
+
+
 def get_wake_word_enabled() -> bool:
     """Whether local wake-word gating is on (assistant sleeps until 'Hey Jarvis')."""
     return load_api_keys().get("wake_word_enabled", False)

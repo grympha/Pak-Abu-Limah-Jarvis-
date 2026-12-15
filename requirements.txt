@@ -153,3 +153,12 @@ MetaTrader5; sys_platform == "win32"   # LOCAL: plugins/mt5_analyst.py (read-onl
 
 # Pak Abu: Malaysian public holidays (plugins/malaysia.py), offline
 holidays>=0.60,<1
+
+# PAK ABU: hand gestures (core/gestures.py). MediaPipe itself is installed
+# WITHOUT its dependencies, because it asks for opencv-contrib-python, which
+# would overwrite opencv-python's cv2 above:
+#   pip install --no-deps mediapipe==1.4.0
+# plus its hand model (7.8 MB, Google) saved as models/hand_landmarker.task.
+absl-py>=2,<3
+flatbuffers>=25,<26
+matplotlib>=3.9,<4

@@ -1,0 +1,113 @@
+"""core/gestures.py: hand poses -> stop / mute / clear, held on purpose, never CONFIRM.
+
+    python tools/test_gestures.py
+
+Synthetic hands only: no camera, no model file.
+"""
+import os, sys, threading, time
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT)); os.chdir(ROOT)
+try: sys.stdout.reconfigure(encoding="utf-8")
+except Exception: pass
+
+fails = 0
+def check(name, ok, info=""):
+    global fails
+    print(("  PASS  " if ok else "  FAIL  ") + name + ("" if ok else f"   {info!r}"[:300]))
+    if not ok: fails += 1
+
+def hand(thumb, index, middle, ring, pinky, dx=0.0, scale=1.0, flip=False):
+    """21 (x, y, z) points, image coordinates (y down). True = finger out."""
+    def P(x, y):
+        x, y = 0.5 + (x - 0.5) * scale + dx, 0.8 + (y - 0.8) * scale
+        if flip:   # hand upside down: mirror around the wrist vertically
+            y = 0.8 - (y - 0.8)
+        return (x, y, 0.0)
+    pts = [P(0.5, 0.8)]
+    pts += [P(0.42, 0.75), P(0.38, 0.70)] + ([P(0.33, 0.65), P(0.28, 0.60)] if thumb
+                                              else [P(0.44, 0.66), P(0.47, 0.63)])
+    for x, out in ((0.44, index), (0.49, middle), (0.54, ring), (0.59, pinky)):
+        pts.append(P(x, 0.60))
+        if out:
+            pts += [P(x, 0.50), P(x, 0.44), P(x, 0.38)]
+        else:
+            pts += [P(x, 0.55), P(x + 0.01, 0.62), P(x + 0.01, 0.66)]
+    return pts
+
+try:
+    from core import gestures as G
+except Exception as e:
+    check("module_imports", False, e); print(f"\n{fails} FAILED"); sys.exit(1)
+
+# ── poses ────────────────────────────────────────────────────────────────────
+check("open_palm", G.pose(hand(1, 1, 1, 1, 1)) == "palm", G.pose(hand(1, 1, 1, 1, 1)))
+check("fist", G.pose(hand(0, 0, 0, 0, 0)) == "fist", G.pose(hand(0, 0, 0, 0, 0)))
+check("fist_thumb_out_still_fist", G.pose(hand(1, 0, 0, 0, 0)) == "fist")
+check("peace", G.pose(hand(0, 1, 1, 0, 0)) == "peace", G.pose(hand(0, 1, 1, 0, 0)))
+check("peace_thumb_out", G.pose(hand(1, 1, 1, 0, 0)) == "peace")
+check("point_is_nothing", G.pose(hand(0, 1, 0, 0, 0)) is None, G.pose(hand(0, 1, 0, 0, 0)))
+check("three_fingers_nothing", G.pose(hand(0, 1, 1, 1, 0)) is None)
+check("small_far_hand", G.pose(hand(1, 1, 1, 1, 1, scale=0.4)) == "palm")
+check("hand_upside_down", G.pose(hand(1, 1, 1, 1, 1, flip=True)) == "palm")
+check("no_hand", G.pose(None) is None and G.pose([]) is None)
+check("junk_points", G.pose([(0, 0, 0)] * 5) is None)
+
+# ── holding on purpose ──────────────────────────────────────────────────────
+check("actions_map", G.ACTIONS == {"palm": "stop", "fist": "mute", "peace": "clear"}, G.ACTIONS)
+check("never_confirm", not any(a in ("confirm", "cancel", "yes", "approve") for a in G.ACTIONS.values()))
+
+T = G.Tracker()
+palm, fist, peace = hand(1, 1, 1, 1, 1), hand(0, 0, 0, 0, 0), hand(0, 1, 1, 0, 0)
+fired = [T.feed(palm, t / 30) for t in range(0, 15)]          # 0.5 s
+check("palm_needs_hold", not any(fired), fired)
+fired = [T.feed(palm, t / 30) for t in range(15, 40)]         # to 1.3 s
+check("palm_fires_once", [f for f in fired if f] == ["stop"], fired)
+fired = [T.feed(palm, t / 30) for t in range(40, 150)]        # keep holding 5 s
+check("held_palm_no_repeat", not any(fired), [f for f in fired if f])
+
+T = G.Tracker()
+seq = [palm] * 10 + [None] * 2 + [palm] * 10                  # a blink of lost tracking
+fired = [T.feed(h, i / 30) for i, h in enumerate(seq)]
+check("short_dropout_counts_as_held", "stop" in fired, fired)
+
+T = G.Tracker()
+seq = ([palm] * 8 + [fist] * 8) * 6                            # waving around, never steady
+fired = [T.feed(h, i / 30) for i, h in enumerate(seq)]
+check("flicker_fires_nothing", not any(fired), [f for f in fired if f])
+
+T = G.Tracker()
+t = 0.0
+out = []
+for h, n in ((fist, 45), (None, 20), (fist, 45)):              # mute, let go, mute again
+    for _ in range(n):
+        out.append(T.feed(h, t)); t += 1 / 30
+check("fist_twice_after_release", [f for f in out if f] == ["mute", "mute"], [f for f in out if f])
+
+T = G.Tracker()
+t = 0.0; out = []
+for h, n in ((palm, 40), (peace, 40)):                          # straight into another pose
+    for _ in range(n):
+        out.append(T.feed(h, t)); t += 1 / 30
+check("cooldown_between_different", [f for f in out if f] == ["stop"], [f for f in out if f])
+for _ in range(60):
+    out.append(T.feed(peace, t)); t += 1 / 30
+check("after_cooldown_next_fires", [f for f in out if f] == ["stop", "clear"], [f for f in out if f])
+
+# ── shared frames ────────────────────────────────────────────────────────────
+check("no_frame_when_off", G.latest_frame() is None)
+import numpy as np
+G._publish(np.zeros((4, 4, 3), dtype=np.uint8))
+check("frame_when_fresh", G.latest_frame() is not None)
+G._frame["at"] = time.monotonic() - 5
+check("stale_frame_dropped", G.latest_frame() is None)
+
+# ── worker: no model file -> clear message, nothing raised ───────────────────
+msgs = []
+w = G.Worker(on_gesture=lambda a: None, on_status=msgs.append, model_path=Path("no/such/model.task"))
+w.start(); w.join(5)
+check("missing_model_reported", msgs and "model" in msgs[-1].lower(), msgs)
+check("worker_stopped", not w.is_alive())
+
+print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
+sys.exit(1 if fails else 0)

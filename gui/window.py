@@ -104,6 +104,8 @@ class MainWindow(QMainWindow):
     _codejob_sig    = pyqtSignal(object)     # dev_agent job state — live coding panel
     _reconfig_sig   = pyqtSignal()           # trigger setup overlay from any thread
     _camera_sig     = pyqtSignal(bytes)      # show camera frame preview (small overlay)
+    _gesture_sig    = pyqtSignal(str)        # PAK ABU: "stop" | "mute" | "clear" from the camera thread
+    _gesture_note_sig = pyqtSignal(str)      # PAK ABU: one-line status from the gesture thread
     _cam_stream_sig = pyqtSignal(bool)       # True=start live stream, False=stop
     _cam_frame_sig  = pyqtSignal(bytes)      # live camera frame → HUD area
     _apps_sig       = pyqtSignal(list)       # Deck: the open apps, looked up off the UI thread
@@ -422,6 +424,15 @@ class MainWindow(QMainWindow):
         self._codejob_sig.connect(self._show_code_job)
         self._reconfig_sig.connect(self._show_setup)
         self._camera_sig.connect(self._show_camera_frame)
+        self._gesture_sig.connect(self._on_gesture)
+        self._gesture_note_sig.connect(lambda t: self._log.append_log(f"SYS: {t}"))
+        self._gestures = None
+        try:
+            from memory.config_manager import get_gestures_enabled
+            if get_gestures_enabled():
+                QTimer.singleShot(1500, lambda: self._set_gestures(True, save=False))
+        except Exception as e:
+            print(f"[Gestures] setting not read: {e}")
         self._confirm_sig.connect(self._show_confirm_banner)
         self._confirm_hide_sig.connect(self._hide_confirm_banner)
         self._cam_stream_sig.connect(self._on_cam_stream)
@@ -504,6 +515,9 @@ class MainWindow(QMainWindow):
                 )
 
     def start_camera_stream(self) -> None:
+        if self._gestures is not None:          # the live view needs the camera
+            self._gestures.pause(True)
+            time.sleep(0.3)
         self._cam_stop.clear()
         self._cam_stream_sig.emit(True)
         t = threading.Thread(target=self._cam_loop, daemon=True, name="cam-stream")
@@ -542,6 +556,9 @@ class MainWindow(QMainWindow):
             print(f"[Camera] Stream error: {e}")
         finally:
             self._cam_stream_sig.emit(False)
+            g = self._gestures
+            if g is not None:
+                g.pause(False)
 
     def stop_camera_stream(self) -> None:
         self._cam_stop.set()
@@ -1747,6 +1764,13 @@ class MainWindow(QMainWindow):
         self._wake_btn.setText("🎙  WAKE WORD")
         self._wake_btn.setStyleSheet(self._BTN_DIM)
         self._wake_sleep_btn.hide()
+
+        self._gesture_btn = _row(QPushButton())
+        self._gesture_btn.setToolTip("Hand gestures through the webcam: open palm = stop talking, "
+                                     "fist = mute / unmute, peace sign = close the panel. Hold each "
+                                     "for a moment. Never approves a CONFIRM.")
+        self._gesture_btn.clicked.connect(lambda: self._set_gestures(getattr(self, "_gestures", None) is None))
+        self._refresh_gesture_btn()
 
         self._ptt_btn = _row(QPushButton())
         self._ptt_btn.clicked.connect(self._toggle_ptt)
@@ -3314,6 +3338,54 @@ class MainWindow(QMainWindow):
             threading.Thread(target=self.on_text_command, args=(cmd,), daemon=True).start()
 
     # ────────────────────────────────────────────────────────────────────────────
+
+    # ── PAK ABU: hand gestures ──────────────────────────────────────────────
+    def _set_gestures(self, on: bool, save: bool = True) -> None:
+        from core import gestures
+        if on and self._gestures is None:
+            try:
+                from core.cameras import chosen
+                pref = chosen()
+            except Exception:
+                pref = None
+            self._gestures = gestures.Worker(on_gesture=self._gesture_sig.emit,
+                                             on_status=self._gesture_note_sig.emit,
+                                             preferred=pref)
+            self._gestures.start()
+        elif not on and self._gestures is not None:
+            self._gestures.stop()
+            self._gestures = None
+            self._log.append_log("SYS: Hand gestures off.")
+        if save:
+            try:
+                from memory.config_manager import update_config
+                update_config(gestures_enabled=bool(on))
+            except Exception as e:
+                self._log.append_log(f"ERR: Gesture setting not saved — {e}")
+        self._refresh_gesture_btn()
+
+    def _refresh_gesture_btn(self) -> None:
+        if not hasattr(self, "_gesture_btn"):
+            return
+        on = getattr(self, "_gestures", None) is not None
+        self._gesture_btn.setText("✋  GESTURES: ON" if on else "✋  GESTURES: OFF")
+        self._gesture_btn.setStyleSheet(btn_css("on" if on else "off"))
+
+    def _on_gesture(self, action: str) -> None:
+        """Qt thread. Three actions only; nothing that approves or runs anything."""
+        if action == "stop":
+            self._log.append_log("SYS: ✋ Stop (gesture)")
+            self._do_interrupt()
+        elif action == "mute":
+            self._toggle_mute()
+        elif action == "clear":
+            if self._content_panel.isVisible():
+                self._content_panel.hide()
+            elif getattr(self, "_video_on", False):
+                self._on_video_close()
+            else:
+                return
+            self._log.append_log("SYS: ✌ Panel closed (gesture)")
 
     def _do_interrupt(self):
         if self.on_interrupt:

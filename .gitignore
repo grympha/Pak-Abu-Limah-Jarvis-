@@ -62,3 +62,4 @@ screenshots/
 
 # Hermes skill library and installed list (plugins/hermes_skills.py)
 skills/
+models/hand_landmarker.task
