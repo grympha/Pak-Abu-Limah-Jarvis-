@@ -298,3 +298,24 @@ def _reset_for_tests() -> None:
     with _lock:
         _queue.clear()
         _stop_timer_locked()
+
+
+def ask_and_wait(key: str, title: str, detail: str,
+                 timeout: Optional[float] = None) -> bool:
+    """Ask on screen and BLOCK until the user answers. True only on CONFIRM;
+    False on cancel, expiry or when there is no interface. For background jobs
+    that must pause mid-way (the coding agent before it runs code). Call it
+    from a worker thread, never the Qt thread."""
+    answered = threading.Event()
+    approved = [False]
+
+    def _yes() -> str:
+        approved[0] = True
+        answered.set()
+        return "Approved."
+
+    request(key=key, title=title, detail=detail, run=_yes,
+            on_cancel=answered.set)
+    if not answered.wait(TIMEOUT_SECONDS + 5 if timeout is None else timeout):
+        withdraw(key)
+    return approved[0]

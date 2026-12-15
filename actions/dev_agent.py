@@ -281,6 +281,11 @@ def _install_dependencies(dependencies: list[str], project_dir: Path) -> str:
     if not to_install:
         return f"All dependencies already installed: {', '.join(dependencies)}"
 
+    # PAK ABU: installing packages changes this machine - ask first.
+    if not _approved(f"Install packages for {project_dir.name}",
+                     "pip install " + " ".join(to_install)):
+        return f"Packages not installed (not approved): {', '.join(to_install)}"
+
     print(f"[DevAgent] 📦 Installing: {to_install}")
     try:
         result = subprocess.run(
@@ -318,7 +323,25 @@ def _open_vscode(project_dir: Path) -> bool:
             continue
     return False
 
+_DECLINED = "DID NOT RUN (not approved)"
+
+
+def _approved(title: str, detail: str) -> bool:
+    """PAK ABU: the coding agent pauses here until the user answers the
+    on-screen banner. Running or installing code is never done unasked."""
+    from core import confirm
+    ok = confirm.ask_and_wait(f"dev_agent:{title}", title, detail)
+    print(f"[DevAgent] {'approved' if ok else 'not approved'}: {title}")
+    return ok
+
+
+def _declined(output: str) -> bool:
+    return str(output).startswith(_DECLINED)
+
+
 def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
+    if not _approved(f"Run {project_dir.name}", f"{run_command}   (in {project_dir})"):
+        return f"{_DECLINED}: {run_command}"
     print(f"[DevAgent] 🚀 Running: {run_command}")
     try:
         parts = run_command.split()
@@ -361,6 +384,8 @@ def _try_auto_install(error_output: str, project_dir: Path) -> bool:
         return False
 
     pkg = match.group(1).replace("_", "-").split(".")[0]
+    if not _approved(f"Install {pkg}", f"pip install {pkg}   (for {project_dir.name})"):
+        return False
     print(f"[DevAgent] 🔧 Auto-installing missing package: {pkg}")
     try:
         result = subprocess.run(
@@ -573,6 +598,12 @@ def _build_project(
         log(f"Running project (attempt {attempt}/{MAX_FIX_ATTEMPTS})...")
         last_output = _run_project(run_command, project_dir, timeout)
         log(f"Output preview: {last_output[:150]}")
+
+        if _declined(last_output):
+            msg = (f"The project '{proj_name}' is written but I did not run it, "
+                   f"because running it was not approved. It is saved at {project_dir}.")
+            if speak: speak(msg)
+            return msg
 
         if not _has_error(last_output, run_command):
             msg = (
