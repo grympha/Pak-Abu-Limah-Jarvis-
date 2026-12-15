@@ -7,7 +7,7 @@ HOW
 
         Claude   -> Claude Code   `claude -p`
         ChatGPT  -> Codex CLI     `codex exec`
-        Grok     -> Grok Build    `grok -p`
+        Grok     -> Grok Build    `grok -p`   (sign-in only for now: see _UNSAFE)
 
     Running that unmodified app for personal use is the sanctioned path. This
     plugin only starts the app and reads what it prints; it never opens,
@@ -153,8 +153,22 @@ def _exec(args: list[str], timeout: int = TIMEOUT_S, stdin_text: str = ""):
     )
 
 
+# Grok Build on Windows has no working sandbox, and no flag or setting found
+# switches its tools off: tested 2026-12-15 (grok 1.0.112), it read files
+# anywhere on the disk with dontAsk, --tools "", allow-lists and deny-lists,
+# and could reach the user's claude-mem memory tools. It is not answer-only,
+# so Pak Abu does not ask it. Sign-in and status still work.
+_UNSAFE = {
+    "grok": ("I can't ask Grok yet: on Windows its app can read any file on this "
+             "computer and none of its switches turn that off, so it isn't safe to "
+             "use for answers only. Claude or ChatGPT can answer instead."),
+}
+
+
 def _ask(service: str, question: str) -> str:
     """The answer, or one sentence saying why there is none. Never raises."""
+    if service in _UNSAFE:
+        return _UNSAFE[service]
     info = _SERVICES[service]
     if not _which(info["exe"]):
         return f"{info['app']} is not installed, so I can't ask {info['label']}; {info['install']}."
@@ -243,6 +257,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         question = str(p.get("question") or "").strip()
         if not question:
             return f"What would you like me to ask {label}?"
+
+        if service in _UNSAFE:
+            return _UNSAFE[service]
 
         from core import outcome
 

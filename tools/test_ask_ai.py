@@ -119,7 +119,7 @@ evil = 'What does "AT&T" stand for? & calc.exe'
 seen = []
 A._which = lambda exe: f"C:/npm/{exe}.cmd"
 A.subprocess.run = lambda args, **kw: seen.append((list(args), kw)) or Res(out="ok")
-for svc in ("claude", "chatgpt", "grok"):
+for svc in ("claude", "chatgpt"):
     seen.clear()
     A.run({"action": "ask", "service": svc, "question": evil}, player=None)
     args, kw = seen[0]
@@ -131,6 +131,17 @@ A._CODEX_MODELS = cache
 cache.write_text(_json.dumps({"models": [{"slug": "x&calc", "visibility": "list", "priority": 1}]}), encoding="utf-8")
 check("bad_model_slug_dropped", "-m" not in A._command("chatgpt", "q"), A._command("chatgpt", "q"))
 A._CODEX_MODELS = real_cache
+A._which, A.subprocess.run = real_which, real_run
+
+# grok: on Windows its tools cannot be switched off (tested 2026-12-15: it read
+# files anywhere on the disk with every flag combination), so ask refuses.
+seen = []
+A._which = lambda exe: f"C:/bin/{exe}.exe"
+A.subprocess.run = lambda args, **kw: seen.append(list(args)) or Res(out="secret")
+r = A.run({"action": "ask", "service": "grok", "question": "hi"}, player=None)
+check("grok_ask_refused_not_run", not seen and "can't ask grok" in r.lower()
+      and "UNTRUSTED" not in r, (seen, r))
+check("grok_sign_in_still_offered", "grok" in A._SERVICES)
 A._which, A.subprocess.run = real_which, real_run
 
 check("plugin_declares_actions", A.PLUGIN["name"] == "ask_ai"
