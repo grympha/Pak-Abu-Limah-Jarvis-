@@ -90,10 +90,11 @@ check("look_tile_opens_look", called == ["look"], called)
 win._set_hud_style("pendekar"); pump()
 check("emblem_switch_reaches_header", win._rumah_header.mini.emblem == "pendekar")
 
+win._assistant_name = "Pak Abu"     # start from Pak Abu whatever is saved
 reconnects = []
 win.on_voice_change = lambda: reconnects.append(1)
 win._set_persona("limah"); pump()
-check("persona_saved", writes and writes[-1][0] == "update_config" and writes[-1][2].get("voice_name") == "Sulafat", writes[-1:])
+check("persona_saved", writes and writes[-1][0] == "update_config" and writes[-1][2].get("voice_name") == "Despina", writes[-1:])
 check("persona_renames_window", win._assistant_name == "Limah" and win._rumah_header._name.text() == "LIMAH"
       and "Limah" in win._input.placeholderText(), (win._assistant_name, win._input.placeholderText()))
 check("persona_reconnects", reconnects == [1], reconnects)
