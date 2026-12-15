@@ -48,5 +48,11 @@ check("confirm_banner_uses_label", 'label("CONFIRM")' in ov and 'label("CANCEL")
 from memory.config_manager import load_api_keys   # noqa: E402
 check("window_language_is_malay", load_api_keys().get("ui_language") == "ms", load_api_keys().get("ui_language"))
 
+prompt = src("core/prompt.txt")
+check("prompt_greets_by_time", all(w in prompt for w in ("Selamat pagi", "Selamat tengah hari", "Selamat petang", "Selamat malam")))
+check("prompt_uses_malaysian_time", "Malaysian time" in prompt)
+check("prompt_malaysian_news_first", all(w in prompt for w in ("Bernama", "The Star", "Berita Harian")))
+check("prompt_points_to_malaysia_tool", "malaysia" in prompt and "prayer" in prompt)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)
