@@ -188,7 +188,7 @@ def save_push_to_talk_enabled(enabled: bool) -> None:
     _save_flag("push_to_talk_enabled", enabled)
 
 
-HUD_STYLES = ("deck", "face", "core")
+HUD_STYLES = ("deck", "face", "core", "keris", "pendekar")
 
 
 def get_hud_style() -> str:
@@ -701,7 +701,8 @@ def save_providers(mode: str = None, pipeline: dict = None, creds: dict = None,
 # One dict under "ui_look", so a new option is one default here and nothing
 # else; an unknown or broken value falls back to its default, never an error.
 UI_LOOK_DEFAULTS = {
-    "panels": "hud",        # hud | classic
+    "panels": "rumah",      # rumah | hud | classic
+    "daymode": "auto",      # auto | malam | siang (Rumah Kayu colours)
     "motion": "full",       # full | calm | off
     "backdrop": "songket",  # songket | grid | hex | stars | plain
     "glow": 70,             # 0-100
@@ -712,7 +713,7 @@ UI_LOOK_DEFAULTS = {
     "modules": {"systems": True, "windows": True, "network": True,
                 "status": True, "tasks": True},
 }
-_UI_LOOK_CHOICES = {"panels": ("hud", "classic"), "motion": ("full", "calm", "off"),
+_UI_LOOK_CHOICES = {"panels": ("rumah", "hud", "classic"), "daymode": ("auto", "malam", "siang"), "motion": ("full", "calm", "off"),
                     "backdrop": ("songket", "grid", "hex", "stars", "plain")}
 
 

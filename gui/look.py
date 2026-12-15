@@ -72,6 +72,11 @@ class _Look(dict):
         return self.get("panels", "hud") != "classic"
 
     @property
+    def rumah(self) -> bool:
+        """PAK ABU: the Rumah Kayu layout (chosen at start-up)."""
+        return self.get("panels", "rumah") == "rumah"
+
+    @property
     def motion(self) -> float:
         return {"full": 1.0, "calm": 0.4, "off": 0.0}.get(self.get("motion", "full"), 1.0)
 
