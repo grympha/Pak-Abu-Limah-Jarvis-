@@ -63,6 +63,10 @@ from memory.memory_manager import (
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
 from core import inputlock, outcome
+from core import tls as _tls
+# PAK ABU: plain urllib calls trust certifi's roots as well as Windows' own, so
+# MET Norway (HARICA root, missing from many Windows stores) and others work.
+_tls.install()
 from core.action_loader import strip_meta
 from actions.screen_processor  import _capture_camera, _capture_screen
 from actions.system_monitor    import SystemMonitor, get_system_status
