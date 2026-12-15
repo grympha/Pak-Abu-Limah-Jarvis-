@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -46,13 +47,13 @@ from typing import Callable, Optional
 TIMEOUT_SECONDS = 90.0
 
 
-@dataclass
+@dataclass(eq=False)
 class _Pending:
     key:     str
     title:   str
     detail:  str
     run:     Callable[[], str]
-    at:      float
+    at:      float            # when it was SHOWN (time.monotonic); 0 while queued
     # Plugins written for Torvis (the same file runs in both) pass these:
     # what to do with the result once it ran, and what to do when it is
     # cancelled, expires or cannot be asked - a caller waiting on the answer
@@ -61,8 +62,14 @@ class _Pending:
     on_cancel: Optional[Callable[[], None]] = None
 
 
-_pending: Optional[_Pending] = None
+# PAK ABU: a queue, not a single slot. "Message Ali and Siti" makes two gated
+# calls in a row; the old single slot silently replaced the first, and its
+# on_cancel never ran. Each waits its turn, shown one banner at a time, and
+# each gets its own 90 s from the moment it is shown.
+_queue: "deque[_Pending]" = deque()
 _lock = threading.Lock()
+_gen = 0                                   # bumps whenever the head changes
+_timer: Optional[threading.Timer] = None
 
 # Set once at startup by main.py. Signature: (title, detail) -> None for show,
 # and () -> None for hide. Both are marshalled onto the Qt thread by the UI.
@@ -94,6 +101,71 @@ def _call(fn, *args) -> None:
         print(f"[Confirm] callback failed: {type(e).__name__}: {e}")
 
 
+def _hide() -> None:
+    if _hide_cb:
+        try:
+            _hide_cb()
+        except Exception:
+            pass
+
+
+def _stop_timer_locked() -> None:
+    global _timer, _gen
+    _gen += 1
+    if _timer is not None:
+        _timer.cancel()
+        _timer = None
+
+
+def _show_head() -> None:
+    """Put the head of the queue on screen and start its clock. A head the UI
+    refuses to show is cancelled and the next one tried."""
+    global _timer
+    while True:
+        with _lock:
+            _stop_timer_locked()
+            if not _queue:
+                return
+            head = _queue[0]
+            head.at = time.monotonic()
+            gen = _gen
+            _timer = threading.Timer(TIMEOUT_SECONDS, _expire, (head, gen))
+            _timer.daemon = True
+            _timer.start()
+        try:
+            if _show_cb is None:
+                raise RuntimeError("no interface")
+            _show_cb(head.title, head.detail)
+            return
+        except Exception as e:
+            print(f"[Confirm] could not show '{head.title}': {e}")
+            with _lock:
+                if _queue and _queue[0] is head:
+                    _queue.popleft()
+                    _stop_timer_locked()
+            _call(head.on_cancel)
+
+
+def _after_head_removed() -> None:
+    with _lock:
+        more = bool(_queue)
+    if more:
+        _show_head()
+    else:
+        _hide()
+
+
+def _expire(item: _Pending, gen: int) -> None:
+    with _lock:
+        if not _queue or _queue[0] is not item or gen != _gen:
+            return
+        _queue.popleft()
+        _stop_timer_locked()
+    _log(f"SYS: Confirmation expired — {item.title}")
+    _call(item.on_cancel)
+    _after_head_removed()
+
+
 def request(key: str, title: str, detail: str, run: Callable[[], str],
             report: Optional[Callable[[str], None]] = None,
             on_cancel: Optional[Callable[[], None]] = None,
@@ -109,8 +181,6 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
     Returns the sentence the tool should hand back to the model — phrased as an
     instruction so the assistant asks the user out loud in their own language,
     rather than reading an English string verbatim."""
-    global _pending
-
     if _show_cb is None:
         # No interface bound (headless, or a very early call). Refuse rather
         # than silently performing something irreversible.
@@ -118,22 +188,25 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
         return (f"I cannot confirm '{title}' right now because the interface is "
                 f"not available, so I have not done it.")
 
+    item = _Pending(key=key, title=title, detail=detail, run=run, at=0.0,
+                    report=report, on_cancel=on_cancel)
     with _lock:
-        _pending = _Pending(key=key, title=title, detail=detail,
-                            run=run, at=time.monotonic(),
-                            report=report, on_cancel=on_cancel)
+        _queue.append(item)
+        first = len(_queue) == 1
+        waiting = len(_queue)
 
-    try:
-        _show_cb(title, detail)
-    except Exception as e:
+    if first:
+        _show_head()
         with _lock:
-            _pending = None
-        _call(on_cancel)
-        return f"Could not ask for confirmation: {e}. Nothing was done."
+            shown = item in _queue
+        if not shown:
+            return f"Could not ask for confirmation of '{title}'. Nothing was done."
 
     _log(f"SYS: Awaiting confirmation — {title}")
+    more = (f" ({waiting} waiting) It shows on screen after the ones before it."
+            if waiting > 1 else "")
     return (
-        f"[CONFIRMATION_PENDING] I have put a confirmation on screen for: {title}. "
+        f"[CONFIRMATION_PENDING] I have put a confirmation on screen for: {title}.{more} "
         f"Say ONE short sentence in the user's own language telling them you need "
         f"them to confirm it on the HUD before you do it. Do not claim it is done."
     )
@@ -144,67 +217,72 @@ def resolve(accepted: bool) -> None:
 
     Runs the stored callable on a worker thread — this is invoked from the Qt
     thread, and shutting the machine down from inside a button handler would
-    freeze the interface on its way out."""
-    global _pending
-
+    freeze the interface on its way out. Then the next waiting one is shown."""
     with _lock:
-        p, _pending = _pending, None
-
-    if _hide_cb:
-        try:
-            _hide_cb()
-        except Exception:
-            pass
+        p = _queue.popleft() if _queue else None
+        _stop_timer_locked()
 
     if p is None:
+        _hide()
         return
 
     if time.monotonic() - p.at > TIMEOUT_SECONDS:
         _log(f"SYS: Confirmation expired — {p.title}")
         _call(p.on_cancel)
-        return
-
-    if not accepted:
+    elif not accepted:
         _log(f"SYS: Cancelled — {p.title}")
         _call(p.on_cancel)
-        return
+    else:
+        def _worker():
+            try:
+                result = p.run() or "Done."
+                _log(f"SYS: Confirmed — {p.title}. {result}")
+            except Exception as e:
+                result = f"It failed: {e}"
+                _log(f"ERR: {p.title} failed — {e}")
+            _call(p.report, str(result))
 
-    def _worker():
-        try:
-            result = p.run() or "Done."
-            _log(f"SYS: Confirmed — {p.title}. {result}")
-        except Exception as e:
-            result = f"It failed: {e}"
-            _log(f"ERR: {p.title} failed — {e}")
-        _call(p.report, str(result))
+        threading.Thread(target=_worker, daemon=True,
+                         name=f"confirm-{p.key}").start()
 
-    threading.Thread(target=_worker, daemon=True,
-                     name=f"confirm-{p.key}").start()
+    _after_head_removed()
+
+
+def _head_live() -> Optional[_Pending]:
+    if not _queue:
+        return None
+    h = _queue[0]
+    if h.at and time.monotonic() - h.at > TIMEOUT_SECONDS:
+        return None
+    return h
 
 
 def pending_title() -> str:
     """'' when nothing is waiting. Lets an action avoid stacking two banners."""
     with _lock:
-        if _pending is None:
-            return ""
-        if time.monotonic() - _pending.at > TIMEOUT_SECONDS:
-            return ""
-        return _pending.title
+        h = _head_live()
+        return h.title if h else ""
+
+
+def pending_count() -> int:
+    """How many confirmations are queued, the one on screen included."""
+    with _lock:
+        return len(_queue)
 
 
 def withdraw(key: str) -> bool:
-    """Take a waiting question of this `key` off the screen without running
+    """Take a waiting question of this `key` off the queue without running
     it (its asker stopped). True when there was one."""
-    global _pending
     with _lock:
-        if _pending is None or _pending.key != key:
+        idx = next((i for i, it in enumerate(_queue) if it.key == key), None)
+        if idx is None:
             return False
-        _pending = None
-    if _hide_cb:
-        try:
-            _hide_cb()
-        except Exception:
-            pass
+        del _queue[idx]
+        was_head = idx == 0
+        if was_head:
+            _stop_timer_locked()
+    if was_head:
+        _after_head_removed()
     return True
 
 
@@ -212,6 +290,11 @@ def pending_since() -> Optional[float]:
     """When (time.monotonic) the waiting question was put on screen, or None.
     An answer that is not a press - a gesture - must have begun after it."""
     with _lock:
-        if _pending is None or time.monotonic() - _pending.at > TIMEOUT_SECONDS:
-            return None
-        return _pending.at
+        h = _head_live()
+        return h.at if h else None
+
+
+def _reset_for_tests() -> None:
+    with _lock:
+        _queue.clear()
+        _stop_timer_locked()
