@@ -14,5 +14,14 @@
   "ui.lock.licence_hint": "Your unlock PIN",
   "ui.lock.unlock": "UNLOCK",
   "ui.lock.wrong": "That is not the unlock PIN.",
-  "ui.lock.wait": "Too many tries. Try again in {seconds} s."
+  "ui.lock.wait": "Too many tries. Try again in {seconds} s.",
+  "ui.word.listening": "LISTENING",
+  "ui.word.thinking": "THINKING",
+  "ui.word.processing": "PROCESSING",
+  "ui.word.speaking": "SPEAKING",
+  "ui.word.muted": "MUTED",
+  "ui.word.sleeping": "SLEEPING",
+  "ui.word.initialising": "INITIALISING",
+  "ui.word.confirm": "CONFIRM",
+  "ui.word.cancel": "CANCEL"
 }

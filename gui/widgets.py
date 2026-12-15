@@ -34,6 +34,7 @@ from PyQt6.QtWidgets import (
     QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QProgressBar, QSlider,
 )
 
+from core.i18n import label
 from gui.theme import (
     C,
     _OS,
@@ -1323,7 +1324,7 @@ class StateChip(QWidget):
         p.setFont(px_font(12, QFont.Weight.DemiBold, spacing=2.6))
         p.setPen(QPen(col))
         p.drawText(QRectF(38, 0, W - 44, H), Qt.AlignmentFlag.AlignVCenter,
-                   p.fontMetrics().elidedText(self._state, Qt.TextElideMode.ElideRight, int(W - 44)))
+                   p.fontMetrics().elidedText(label(self._state), Qt.TextElideMode.ElideRight, int(W - 44)))
         p.end()
 
 

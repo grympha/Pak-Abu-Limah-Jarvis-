@@ -40,6 +40,7 @@ from gui.theme import (
 )
 
 from gui.style import blend, chamfer, px_font, with_alpha
+from core.i18n import label
 from gui.malaysia_art import paint_bunga_raya_ring, paint_songket
 
 try:
@@ -1025,6 +1026,7 @@ class HudCanvas(QWidget):
             txt, col = "LISTENING", qcol(C.GREEN)
         else:
             txt, col = str(self.state), qcol(C.PRI)
+        txt = label(txt)                # PAK ABU: in the window's language
         p.setFont(px_font(13, QFont.Weight.DemiBold, spacing=5))
         tw = p.fontMetrics().horizontalAdvance(txt)
         p.setPen(QPen(col))

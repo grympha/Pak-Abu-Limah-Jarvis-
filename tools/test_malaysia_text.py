@@ -1,0 +1,52 @@
+"""Malay window words (core/i18n.label, locales/ms.json) and the local prompt.
+
+    python tools/test_malaysia_text.py
+"""
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+os.chdir(ROOT)
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
+from core import i18n   # noqa: E402
+
+fails = 0
+
+
+def check(name, ok, info=""):
+    global fails
+    print(("  PASS  " if ok else "  FAIL  ") + name + ("" if ok else f"   {info}"))
+    if not ok:
+        fails += 1
+
+
+label = getattr(i18n, "label", None)
+check("label_exists", callable(label))
+if callable(label):
+    want = {"LISTENING": "MENDENGAR", "THINKING": "BERFIKIR", "PROCESSING": "MEMPROSES",
+            "SPEAKING": "BERCAKAP", "MUTED": "SENYAP", "SLEEPING": "TIDUR",
+            "CONFIRM": "SAHKAN", "CANCEL": "BATAL"}
+    for en, ms in want.items():
+        got = label(en, "ms")
+        check(f"malay_{en.lower()}", got == ms, got)
+    check("english_when_not_malay", label("LISTENING", "en") == "LISTENING", label("LISTENING", "en"))
+    check("unknown_word_stays", label("SOMETHING_NEW", "ms") == "SOMETHING_NEW", label("SOMETHING_NEW", "ms"))
+    check("odd_case_word", label("listening", "ms") == "MENDENGAR", label("listening", "ms"))
+
+src = lambda f: (ROOT / f).read_text(encoding="utf-8")
+check("hud_state_line_uses_label", "label(txt)" in src("gui/hud.py"))
+check("state_chip_uses_label", "label(self._state)" in src("gui/widgets.py"))
+ov = src("gui/overlays.py")
+check("confirm_banner_uses_label", 'label("CONFIRM")' in ov and 'label("CANCEL")' in ov)
+
+from memory.config_manager import load_api_keys   # noqa: E402
+check("window_language_is_malay", load_api_keys().get("ui_language") == "ms", load_api_keys().get("ui_language"))
+
+print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
+sys.exit(1 if fails else 0)

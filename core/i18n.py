@@ -85,3 +85,27 @@ def phrase(text: str, tag: str | None = None) -> str:
     """An English phrase in the interface language. Jarvis has no catalog of
     free phrases, so it stays English (always readable)."""
     return text
+
+
+# ── PAK ABU: single words on the window (state line, chips, banner buttons) ──
+# Painted many times a second, so the chosen language is re-read at most every
+# few seconds instead of on every frame.
+_tag_cache = {"tag": None, "at": 0.0}
+
+
+def _cached_tag() -> str:
+    import time as _time
+    now = _time.monotonic()
+    if _tag_cache["tag"] is None or now - _tag_cache["at"] > 3.0:
+        _tag_cache["tag"], _tag_cache["at"] = current(), now
+    return _tag_cache["tag"]
+
+
+def label(word: str, tag: str | None = None) -> str:
+    """A window word such as LISTENING or CONFIRM in the chosen language
+    (key "ui.word.<word>"); the word itself when there is no translation."""
+    word = str(word or "")
+    if not word:
+        return word
+    found = lookup("ui.word." + word.strip().lower(), tag or _cached_tag())
+    return found if found else word
