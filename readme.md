@@ -1,3 +1,21 @@
+# 🏠 Pak Abu / Limah — a Malaysian personal assistant
+
+> **This is a modified, non-commercial copy of [MARK LVIII by FatihMakes](https://github.com/FatihMakes/Mark-LVIII),**
+> shared under the same licence, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
+> All credit for the original assistant goes to FatihMakes. Not for commercial use.
+>
+> **Changes in this copy:**
+> - *Rumah Kayu* window: wooden-house layout, Keris / Pendekar emblem, day/night colours, English / Bahasa Melayu switch
+> - Two personas: **Pak Abu** and **Limah** (name, voice and manner)
+> - Malaysia plugin: JAKIM prayer times, public holidays, Malaysian time and news sources
+> - A CONFIRM gate before risky actions
+> - Asks ChatGPT / Claude through their official apps (`ask_ai`); market questions carry live MT5 data (read-only)
+> - Read-only MT5 analyst, saved trading strategies, hand gestures (open palm, fist, peace)
+>
+> Everything below is the original MARK LVIII documentation.
+
+---
+
 # ⚙️ MARK LVIII (58)
 ### The Ultimate Cross-Platform Personal AI Assistant — By FatihMakes
 
