@@ -145,6 +145,7 @@ class Worker(threading.Thread):
     wants it); pause(False) takes it back."""
 
     FPS = 15
+    RETRY = 10.0      # seconds between looks for a camera when none is free
 
     def __init__(self, on_gesture, on_status=None, model_path: Path | None = None,
                  preferred: int | None = None):
@@ -198,7 +199,8 @@ class Worker(threading.Thread):
         t0 = time.monotonic()
         last_ts = -1
         step = 1.0 / self.FPS
-        self._say("Hand gestures on: open palm = stop, fist = mute, peace = clear.")
+        missing_said = False
+        on_said = False
         try:
             while not self._halt.is_set():
                 if self._paused.is_set():
@@ -212,9 +214,23 @@ class Worker(threading.Thread):
                     cam = Camera(self.preferred, fast=True, want=(640, 480, 30))
                     if not cam.open():
                         cam = None
-                        self._say("Hand gestures: no camera is free right now; trying again.")
-                        self._halt.wait(5)
+                        if not missing_said:      # once, then look again quietly
+                            try:
+                                from core.cameras import in_use_by
+                                holder = in_use_by()
+                            except Exception:
+                                holder = ""
+                            self._say(f"Hand gestures: the camera is in use by {holder}; I'll start "
+                                      f"when it is free." if holder else
+                                      "Hand gestures: no camera found. Plug in a webcam and I'll "
+                                      "start by myself.")
+                            missing_said = True
+                        self._halt.wait(self.RETRY)
                         continue
+                    if not on_said:
+                        self._say("Hand gestures on: open palm = stop, fist = mute, peace = clear.")
+                        on_said = True
+                    missing_said = False
                 tick = time.monotonic()
                 frame = cam.read()
                 if frame is None:

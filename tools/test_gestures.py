@@ -109,5 +109,23 @@ w.start(); w.join(5)
 check("missing_model_reported", msgs and "model" in msgs[-1].lower(), msgs)
 check("worker_stopped", not w.is_alive())
 
+# ── no camera: say so once, keep looking quietly ────────────────────────────
+import core.cameras as CC
+class NoCam:
+    def __init__(self, *a, **k): self.index = None
+    def open(self): return False
+    def release(self): pass
+CC.Camera = NoCam
+if G.DEFAULT_MODEL.is_file():
+    msgs = []
+    w = G.Worker(on_gesture=lambda a: None, on_status=msgs.append)
+    w.RETRY = 0.05
+    w.start(); time.sleep(3.0); w.stop(); w.join(5)
+    nocam = [m for m in msgs if "camera" in m.lower()]
+    check("no_camera_said_once", len(nocam) == 1, msgs)
+    check("not_on_without_camera", not any("gestures on" in m.lower() for m in msgs), msgs)
+else:
+    print("  SKIP  no_camera_said_once (hand model not downloaded)")
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)
