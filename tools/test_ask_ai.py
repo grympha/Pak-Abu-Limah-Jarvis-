@@ -1,0 +1,120 @@
+"""plugins/ask_ai.py — Claude, ChatGPT and Grok through their official CLIs,
+answer-only (no tools), never raising.
+
+    python tools/test_ask_ai.py
+"""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+os.chdir(ROOT)
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
+from plugins import ask_ai as A   # noqa: E402
+
+fails = 0
+
+
+def check(name, ok, info=""):
+    global fails
+    print(("  PASS  " if ok else "  FAIL  ") + name + ("" if ok else f"   {info}"))
+    if not ok:
+        fails += 1
+
+
+real_which, real_run = A._which, A.subprocess.run
+calls = []
+
+
+class Res:
+    def __init__(self, out="", err="", code=0):
+        self.stdout, self.stderr, self.returncode = out, err, code
+
+
+def fake_run(args, **kw):
+    calls.append((list(args), kw))
+    return Res(out="The answer is 42.")
+
+
+try:
+    A._which = lambda exe: f"C:/bin/{exe}.exe"
+    A.subprocess.run = fake_run
+
+    cmd = A._command("claude", "what is 6x7?")
+    check("claude_command_has_no_tools",
+          "-p" in cmd and "--tools" in cmd and cmd[cmd.index("--tools") + 1] == ""
+          and "--safe-mode" in cmd and "what is 6x7?" in cmd, cmd)
+
+    cmd = A._command("chatgpt", "what is 6x7?")
+    check("codex_command_read_only",
+          cmd[1] == "exec" and "--sandbox" in cmd and cmd[cmd.index("--sandbox") + 1] == "read-only"
+          and "what is 6x7?" in cmd, cmd)
+
+    import json as _json, tempfile as _tf
+    cache = Path(_tf.mkdtemp()) / "models_cache.json"
+    cache.write_text(_json.dumps({"models": [
+        {"slug": "hidden-one", "visibility": "hide", "priority": 1},
+        {"slug": "gpt-top", "visibility": "list", "priority": 2},
+        {"slug": "gpt-older", "visibility": "list", "priority": 3}]}), encoding="utf-8")
+    real_cache = A._CODEX_MODELS
+    A._CODEX_MODELS = cache
+    cmd = A._command("chatgpt", "q")
+    check("codex_uses_top_listed_model", "-m" in cmd and cmd[cmd.index("-m") + 1] == "gpt-top", cmd)
+    A._CODEX_MODELS = cache.parent / "missing.json"
+    cmd = A._command("chatgpt", "q")
+    check("codex_no_cache_no_model_flag", "-m" not in cmd, cmd)
+    A._CODEX_MODELS = real_cache
+
+    calls.clear()
+    r = A.run({"action": "ask", "service": "claude", "question": "what is 6x7?"}, player=None)
+    check("player_none_returns_answer_synchronously", "42" in r and len(calls) == 1, r)
+    args, kw = calls[0]
+    check("runs_in_scratch_folder", Path(kw.get("cwd", "")).name == ".ask_ai_tmp", kw.get("cwd"))
+    check("has_timeout", kw.get("timeout") == A.TIMEOUT_S, kw.get("timeout"))
+
+    A._which = lambda exe: None
+    r = A.run({"action": "ask", "service": "chatgpt", "question": "hi"}, player=None)
+    check("missing_cli_says_install", "install" in r.lower() and "codex" in r.lower(), r)
+
+    A._which = lambda exe: f"C:/bin/{exe}.exe"
+
+    def slow(args, **kw):
+        raise subprocess.TimeoutExpired(args, kw.get("timeout"))
+    A.subprocess.run = slow
+    r = A.run({"action": "ask", "service": "claude", "question": "hi"}, player=None)
+    check("timeout_returns_sentence", "too long" in r.lower(), r)
+
+    def boom(args, **kw):
+        raise OSError("disk on fire")
+    A.subprocess.run = boom
+    r = A.run({"action": "ask", "service": "claude", "question": "hi"}, player=None)
+    check("os_error_returns_sentence", isinstance(r, str) and "disk on fire" in r, r)
+
+    A.subprocess.run = fake_run
+    for bad in ({"action": "ask", "service": "bard", "question": "x"},
+                {"action": "fly"}, {}, None,
+                {"action": "ask", "service": "claude", "question": ""}):
+        try:
+            r = A.run(bad, player=None)
+            ok = isinstance(r, str) and r
+        except Exception as e:
+            ok, r = False, e
+        check(f"never_raises_on_bad_input {bad}", ok, r)
+
+    A.subprocess.run = lambda args, **kw: Res(out="", err="Please log in first", code=1)
+    r = A.run({"action": "ask", "service": "claude", "question": "hi"}, player=None)
+    check("cli_error_is_reported", "log in" in r.lower() and "sign_in" in r.lower(), r)
+finally:
+    A._which, A.subprocess.run = real_which, real_run
+
+check("plugin_declares_actions", A.PLUGIN["name"] == "ask_ai"
+      and "service" in A.PLUGIN["parameters"]["properties"])
+
+print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
+sys.exit(1 if fails else 0)
