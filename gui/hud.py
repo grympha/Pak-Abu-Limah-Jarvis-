@@ -40,6 +40,7 @@ from gui.theme import (
 )
 
 from gui.style import blend, chamfer, px_font, with_alpha
+from gui.malaysia_art import paint_bunga_raya_ring, paint_songket
 
 try:
     from gui.reactor import Reactor3D
@@ -231,6 +232,7 @@ class HudCanvas(QWidget):
         g.setColorAt(0.55, blend(C.PRI, 0.035))
         g.setColorAt(1.0, qcol(C.BG))
         p.fillRect(QRectF(0, 0, W, H), QBrush(g))
+        paint_songket(p, W, H)          # PAK ABU: songket over the backdrop
 
         hy, vy = H * 0.70, H * 0.52
         p.save()
@@ -1004,6 +1006,13 @@ class HudCanvas(QWidget):
         else:
             r = min(W * 0.46, band_h / 2.0)
             self._paint_core_classic(p, cx, band_t + band_h / 2.0, r, W, band_h)
+
+        # PAK ABU: the bunga raya ring round whichever centrepiece is shown
+        try:
+            gx, gy, gr = self.core_geometry()
+            paint_bunga_raya_ring(p, gx, gy, gr, self._mphase)
+        except Exception:
+            pass                        # cosmetics never take the HUD down
 
         # state line
         if self.muted:

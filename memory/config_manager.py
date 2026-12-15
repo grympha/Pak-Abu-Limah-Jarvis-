@@ -703,7 +703,7 @@ def save_providers(mode: str = None, pipeline: dict = None, creds: dict = None,
 UI_LOOK_DEFAULTS = {
     "panels": "hud",        # hud | classic
     "motion": "full",       # full | calm | off
-    "backdrop": "grid",     # grid | hex | stars | plain
+    "backdrop": "songket",  # songket | grid | hex | stars | plain
     "glow": 70,             # 0-100
     "glass": 55,            # 0-100: how solid the panels are
     "parallax": True,
@@ -713,7 +713,7 @@ UI_LOOK_DEFAULTS = {
                 "status": True, "tasks": True},
 }
 _UI_LOOK_CHOICES = {"panels": ("hud", "classic"), "motion": ("full", "calm", "off"),
-                    "backdrop": ("grid", "hex", "stars", "plain")}
+                    "backdrop": ("songket", "grid", "hex", "stars", "plain")}
 
 
 def get_ui_look() -> dict:

@@ -151,8 +151,11 @@ def _render_ground(W: int, H: int, dpr: float, lines, core) -> QPixmap:
     lg.setColorAt(1.0, qcol(C.BG))
     p.fillRect(QRectF(0, 0, W, H), QBrush(lg))
 
-    kind = LOOK.get("backdrop", "grid")
-    if kind == "grid":
+    kind = LOOK.get("backdrop", "songket")
+    if kind == "songket":
+        from gui.malaysia_art import paint_songket
+        paint_songket(p, W, H)
+    elif kind == "grid":
         step = 32
         x = (W / 2) % step
         i = 0
@@ -598,7 +601,7 @@ class AppearanceOverlay(QFrame):
             return s
 
         seg("panels", (("hud", "HUD"), ("classic", "CLASSIC")), "PANELS")
-        seg("backdrop", (("grid", "GRID"), ("hex", "HEX"), ("stars", "STARS"), ("plain", "PLAIN")),
+        seg("backdrop", (("songket", "SONGKET"), ("grid", "GRID"), ("hex", "HEX"), ("stars", "STARS"), ("plain", "PLAIN")),
             "BACKGROUND")
         seg("motion", (("full", "FULL"), ("calm", "CALM"), ("off", "STILL")), "MOTION")
 
