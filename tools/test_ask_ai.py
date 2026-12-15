@@ -46,6 +46,8 @@ def fake_run(args, **kw):
 try:
     A._which = lambda exe: f"C:/bin/{exe}.exe"
     A.subprocess.run = fake_run
+    _cfg = {}
+    A._load_cfg = lambda: dict(_cfg)
 
     cmd = A._command("claude", "what is 6x7?")
     check("claude_command_has_no_tools",
@@ -67,6 +69,28 @@ try:
     A._CODEX_MODELS = cache
     cmd = A._command("chatgpt", "q")
     check("codex_uses_top_listed_model", "-m" in cmd and cmd[cmd.index("-m") + 1] == "gpt-top", cmd)
+    # a saved choice wins when the account offers it; effort only when that model supports it
+    cache.write_text(_json.dumps({"models": [
+        {"slug": "gpt-top", "visibility": "list", "priority": 1,
+         "supported_reasoning_levels": [{"effort": "low"}, {"effort": "high"}]},
+        {"slug": "gpt-6.2-sol", "visibility": "list", "priority": 2,
+         "supported_reasoning_levels": [{"effort": "low"}, {"effort": "medium"}]}]}), encoding="utf-8")
+    _cfg.update(chatgpt_model="gpt-6.2-sol", chatgpt_effort="low")
+    cmd = A._command("chatgpt", "q")
+    check("codex_uses_saved_model", cmd[cmd.index("-m") + 1] == "gpt-6.2-sol", cmd)
+    check("codex_uses_saved_effort", "-c" in cmd and cmd[cmd.index("-c") + 1] == "model_reasoning_effort=low", cmd)
+    check("codex_stdin_still_last", cmd[-1] == "-", cmd)
+    _cfg.update(chatgpt_effort="ultra")
+    cmd = A._command("chatgpt", "q")
+    check("codex_unsupported_effort_dropped", "-c" not in cmd, cmd)
+    _cfg.update(chatgpt_model="gpt-gone", chatgpt_effort="low")
+    cmd = A._command("chatgpt", "q")
+    check("codex_unknown_model_falls_back_to_top", cmd[cmd.index("-m") + 1] == "gpt-top"
+          and cmd[cmd.index("-c") + 1] == "model_reasoning_effort=low", cmd)
+    _cfg.update(chatgpt_model="x; rm -rf", chatgpt_effort="low&calc")
+    cmd = A._command("chatgpt", "q")
+    check("codex_junk_settings_ignored", cmd[cmd.index("-m") + 1] == "gpt-top" and "-c" not in cmd, cmd)
+    _cfg.clear()
     A._CODEX_MODELS = cache.parent / "missing.json"
     cmd = A._command("chatgpt", "q")
     check("codex_no_cache_no_model_flag", "-m" not in cmd, cmd)

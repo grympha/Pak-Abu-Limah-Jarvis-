@@ -83,16 +83,52 @@ _EXTRA_DIRS = (
 _CODEX_MODELS = Path.home() / ".codex" / "models_cache.json"
 
 
-def _codex_model() -> str | None:
+_SLUG = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+def _load_cfg() -> dict:
+    """The user's saved ChatGPT choice (plugin_config.ask_ai)."""
+    try:
+        from memory.config_manager import get_plugin_config
+        return get_plugin_config("ask_ai")
+    except Exception:
+        return {}
+
+
+def _codex_listed() -> list[dict]:
     try:
         models = json.loads(_CODEX_MODELS.read_text(encoding="utf-8")).get("models") or []
-        listed = [m for m in models if isinstance(m, dict) and m.get("slug")
-                  and m.get("visibility") == "list"]
-        listed.sort(key=lambda m: m.get("priority", 1e9))
-        slug = listed[0]["slug"] if listed else None
-        return slug if slug and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", slug) else None
     except Exception:
-        return None
+        return []
+    listed = [m for m in models if isinstance(m, dict) and m.get("slug")
+              and m.get("visibility") == "list"]
+    listed.sort(key=lambda m: m.get("priority", 1e9))
+    return listed
+
+
+def _codex_choice() -> tuple[str | None, str | None]:
+    """(model, reasoning effort) for Codex.
+
+    The saved model when this account lists it, else the top listed one; the
+    saved effort only when that model supports it. Anything else is dropped,
+    so a stale or odd setting can never reach the command line."""
+    listed = _codex_listed()
+    cfg = _load_cfg()
+    want = str(cfg.get("chatgpt_model") or "").strip()
+    pick = next((m for m in listed if m.get("slug") == want), None) or (listed[0] if listed else None)
+    model = pick.get("slug") if pick else None
+    if not (model and _SLUG.fullmatch(model)):
+        return None, None
+    effort = str(cfg.get("chatgpt_effort") or "").strip().lower()
+    levels = {str(l.get("effort")) for l in (pick.get("supported_reasoning_levels") or [])
+              if isinstance(l, dict)}
+    if not (re.fullmatch(r"[a-z]{2,16}", effort) and effort in levels):
+        effort = None
+    return model, effort
+
+
+def _codex_model() -> str | None:
+    return _codex_choice()[0]
 
 
 # Grok keeps its sign-in here. Pak Abu only checks that it exists; it never
@@ -127,9 +163,10 @@ def _command(service: str, question: str) -> list[str]:
         return [exe, "-p", "--tools", "", "--safe-mode",
                 "--strict-mcp-config", "--output-format", "text"]
     if service == "chatgpt":
-        model = _codex_model()
+        model, effort = _codex_choice()
         return ([exe, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral"]
-                + (["-m", model] if model else []) + ["-"])
+                + (["-m", model] if model else [])
+                + (["-c", f"model_reasoning_effort={effort}"] if effort else []) + ["-"])
     return [exe, "-p", "--permission-mode", "dontAsk", "--sandbox", "enabled",
             "--no-subagents", "--no-memory", "--max-turns", "3",
             "--output-format", "plain"]
