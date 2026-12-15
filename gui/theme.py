@@ -97,31 +97,34 @@ _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
 
 
 class C:
-    BG        = "#00060a"
-    PANEL     = "#010d14"
-    PANEL2    = "#010f18"
-    BORDER    = "#0d3347"
-    BORDER_B  = "#1a5c7a"
-    BORDER_A  = "#0f4060"
-    PRI       = "#00d4ff"
-    PRI_DIM   = "#007a99"
-    PRI_GHO   = "#001f2e"
-    ACC       = "#ff6b00"
-    ACC2      = "#ffcc00"
+    # PAK ABU: Jalur Gemilang. Night navy from the flag's blue, gold from the
+    # moon and star as the glow, the stripes' red for speaking and alerts,
+    # teal-green for "all is well".
+    BG        = "#03061c"
+    PANEL     = "#060c2a"
+    PANEL2    = "#081033"
+    BORDER    = "#1c2a63"
+    BORDER_B  = "#3a4fa0"
+    BORDER_A  = "#26387d"
+    PRI       = "#ffcc00"
+    PRI_DIM   = "#a3820a"
+    PRI_GHO   = "#2a2106"
+    ACC       = "#ff2a3d"
+    ACC2      = "#ffe680"
     # Mark 58 Deck: what needs attention (a value running high, the voice while
     # it speaks). Not linked to the accent the user picks, on purpose: amber
     # has to stay amber against any cyan, green or violet.
     AMB       = "#ffb547"
-    GREEN     = "#00ff88"
-    GREEN_D   = "#00aa55"
-    RED       = "#ff3355"
-    MUTED_C   = "#ff3366"
-    TEXT      = "#8ffcff"
-    TEXT_DIM  = "#3a8a9a"
-    TEXT_MED  = "#5ab8cc"
-    WHITE     = "#d8f8ff"
-    DARK      = "#000d14"
-    BAR_BG    = "#011520"
+    GREEN     = "#00d1a8"
+    GREEN_D   = "#00957a"
+    RED       = "#ff3b4a"
+    MUTED_C   = "#ff5a6e"
+    TEXT      = "#ffe9a6"
+    TEXT_DIM  = "#8f7f4f"
+    TEXT_MED  = "#d9bd66"
+    WHITE     = "#fff8e1"
+    DARK      = "#020414"
+    BAR_BG    = "#0a1236"
 
 
 # Keys tied to the accent colour — status colours (ACC, GREEN, RED…) stay fixed
