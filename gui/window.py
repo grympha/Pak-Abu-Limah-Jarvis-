@@ -2494,6 +2494,33 @@ class MainWindow(QMainWindow):
             for w in self.centralWidget().findChildren(QWidget):
                 w.update()
 
+    def _set_persona(self, key: str) -> None:
+        """Pak Abu or Limah: name, voice and manner, then reconnect so the new
+        voice speaks."""
+        from core.persona import choose
+        try:
+            p = choose(key)
+        except Exception as e:
+            self._log.append_log(f"ERR: Voice not saved — {e}")
+            return
+        if not p or p["name"] == self._assistant_name:
+            return
+        self._assistant_name = p["name"]
+        display = p["name"].upper()
+        self.setWindowTitle(f"{display} — {APP_VERSION}")
+        self._title_lbl.setText(display)
+        self._log._ai_name_lc = p["name"].lower()
+        self.hud._assistant_name = display
+        if hasattr(self, "_rumah_header"):
+            self._rumah_header.set_names(p["name"], self._rumah_header._user)
+            self._chat.set_ai_name(p["name"])
+            self._ask.set_ai_name(p["name"])
+        self._refresh_identity_rows()
+        from gui.rumah import tr
+        self._log.append_log("SYS: " + tr("rumah.persona.set", name=p["name"]))
+        if self.on_voice_change:
+            self.on_voice_change()
+
     def _set_language(self, tag: str) -> None:
         """English or Bahasa Melayu for the window, at once."""
         from gui.rumah_theme import set_language
@@ -2593,6 +2620,7 @@ class MainWindow(QMainWindow):
         ov.accent_picked.connect(self._set_accent)
         ov.custom_colour.connect(self._open_customize)
         ov.language_picked.connect(self._set_language)
+        ov.persona_picked.connect(self._set_persona)
         ov.closed.connect(lambda o=ov: self._appearance_closed(o))
         self._appearance_overlay = ov
         self._centre_overlay(ov)

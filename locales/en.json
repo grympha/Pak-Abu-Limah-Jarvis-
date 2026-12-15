@@ -54,5 +54,7 @@
   "rumah.lang.tip": "Window language",
   "rumah.look.mode": "MODE",
   "rumah.look.language": "LANGUAGE",
-  "rumah.look.restart": "Layout changes apply the next time Pak Abu starts."
+  "rumah.look.restart": "Layout changes apply the next time Pak Abu starts.",
+  "rumah.look.persona": "VOICE",
+  "rumah.persona.set": "{name} will speak after a quick reconnect."
 }

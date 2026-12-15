@@ -522,6 +522,7 @@ class AppearanceOverlay(QFrame):
     accent_picked = pyqtSignal(str)       # "#rrggbb"
     custom_colour = pyqtSignal()          # open the colour wheel
     language_picked = pyqtSignal(str)     # PAK ABU: "en" / "ms"
+    persona_picked = pyqtSignal(str)      # PAK ABU: "pakabu" / "limah"
     closed = pyqtSignal()
 
     def __init__(self, centre: str, accent: str, parent=None):
@@ -618,6 +619,10 @@ class AppearanceOverlay(QFrame):
         self._lang = _Seg((("en", "ENGLISH"), ("ms", "BAHASA MELAYU")), _language())
         self._lang.picked.connect(self.language_picked.emit)
         row(_tr("rumah.look.language"), self._lang)
+        from core.persona import current as _persona
+        self._persona = _Seg((("pakabu", "PAK ABU"), ("limah", "LIMAH")), _persona())
+        self._persona.picked.connect(self.persona_picked.emit)
+        row(_tr("rumah.look.persona"), self._persona)
         seg("backdrop", (("songket", "SONGKET"), ("grid", "GRID"), ("hex", "HEX"), ("stars", "STARS"), ("plain", "PLAIN")),
             "BACKGROUND")
         seg("motion", (("full", "FULL"), ("calm", "CALM"), ("off", "STILL")), "MOTION")

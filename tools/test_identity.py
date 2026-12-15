@@ -28,12 +28,15 @@ def check(name, ok, info=""):
 from memory.config_manager import get_assistant_name, get_voice  # noqa: E402
 from gui.theme import APP_VERSION                                 # noqa: E402
 
-check("config_name", get_assistant_name() == "Pak Abu", get_assistant_name())
-check("config_voice_male", get_voice() == "Charon", get_voice())
+check("config_name", get_assistant_name() in ("Pak Abu", "Limah"), get_assistant_name())
+from core.persona import PERSONAS as _P, current as _cur
+check("config_voice_matches_persona", get_voice() == _P[_cur()]["voice"], (get_voice(), _cur()))
 check("theme_label", APP_VERSION == "PAK ABU", APP_VERSION)
 
 prompt = (ROOT / "core" / "prompt.txt").read_text(encoding="utf-8")
-check("prompt_has_personality", "PERSONALITY" in prompt and "Pak Abu" in prompt and "Malay" in prompt)
+from core.persona import PERSONAS
+check("prompt_has_personality", "PERSONALITY: {personality}" in prompt and "Malay" in prompt
+      and "Pak Abu" in PERSONAS["pakabu"]["personality"])
 
 # Visible text only: storage keys (jarvis_token / jarvis_key) and the AES salt
 # stay as they are, or a paired phone would have to pair again.

@@ -54,5 +54,7 @@
   "rumah.lang.tip": "Bahasa paparan",
   "rumah.look.mode": "MOD",
   "rumah.look.language": "BAHASA",
-  "rumah.look.restart": "Tukar susun atur berkuat kuasa bila Pak Abu dibuka semula."
+  "rumah.look.restart": "Tukar susun atur berkuat kuasa bila Pak Abu dibuka semula.",
+  "rumah.look.persona": "SUARA",
+  "rumah.persona.set": "{name} akan bercakap selepas sambung semula sebentar."
 }

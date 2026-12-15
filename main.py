@@ -312,6 +312,16 @@ def _describe_limits(has_vision: bool, has_mic: bool) -> str:
     return "\n".join(out)
 
 
+def _persona_text() -> str:
+    """PAK ABU: the chosen persona's manner (Pak Abu or Limah)."""
+    try:
+        from core.persona import personality
+        return personality()
+    except Exception as e:
+        print(f"[JARVIS] persona not read: {e}")
+        return "You are a warm, respectful Malaysian assistant. Polite, practical and brief."
+
+
 def _render_prompt(template: str, values: dict) -> str:
     """Fill {tokens} in the prompt template.
 
@@ -1469,6 +1479,7 @@ class JarvisLive:
                   for d in _all_decls}
         sys_prompt = _render_prompt(sys_prompt, {
             "assistant_name": self._asst_name,
+            "personality": _persona_text(),
             "platform": f"{_platform.system()} {_platform.release()}".strip(),
             "capabilities": _describe_tools(_all_decls),
             "limits": _describe_limits(
