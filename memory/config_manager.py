@@ -590,6 +590,30 @@ def save_sidecar_provider(provider_id: str) -> None:
     _patch_providers(sidecar=(provider_id or "").strip())
 
 
+# ── LOCAL CHANGE: provider fallback chain ─────────────────────────────────────
+# Not part of upstream Mark LVIII. Lets background requests fall through
+# several providers (e.g. Groq → Mistral → xAI) before or after Gemini, instead
+# of the single provider the panel offers. Used by core/gemini.py
+# (_provider_rungs). Set with save_sidecar_chain(); the panel does not show it.
+def get_sidecar_chain() -> list[str]:
+    """Extra provider ids tried after the main background provider, in order."""
+    val = get_providers().get("sidecar_chain")
+    if not isinstance(val, list):
+        return []
+    return [str(v).strip() for v in val if str(v).strip()]
+
+
+def save_sidecar_chain(provider_ids: list[str]) -> None:
+    seen, out = set(), []
+    for pid in provider_ids or []:
+        pid = str(pid).strip()
+        if pid and pid not in seen:
+            seen.add(pid)
+            out.append(pid)
+    _patch_providers(sidecar_chain=out)
+# ── END LOCAL CHANGE ──────────────────────────────────────────────────────────
+
+
 def get_coding_provider() -> str:
     """The service dev_agent writes code with, or '' to use whatever answers
     background requests.

@@ -612,6 +612,8 @@ def _live_call(contents, config, timeout_ms: int, key: str):
 # check is a stat, and it invalidates itself the moment the panel writes, so
 # nothing has to remember to tell this module that a setting changed.
 _prov_cache: tuple[float, str, bool] = (-1.0, "", False)
+# LOCAL CHANGE: provider fallback chain — see _provider_chain() below.
+_chain_cache: tuple[float, tuple[str, ...]] = (-1.0, ())
 _prov_lock = threading.Lock()
 
 
@@ -650,7 +652,56 @@ def _provider_rungs(tier: str) -> tuple[str, ...]:
     if tier == SEARCH:
         return ()
     pid, _ = _provider_settings()
-    return (PROVIDER_PREFIX + pid,) if pid else ()
+    # LOCAL CHANGE: the main provider, then the fallback chain behind it.
+    ids = ((pid,) if pid else ()) + tuple(c for c in _provider_chain() if c != pid)
+    return tuple(PROVIDER_PREFIX + i for i in ids)
+
+
+# ── LOCAL CHANGE: provider fallback chain ─────────────────────────────────────
+# Not part of upstream Mark LVIII. The panel picks ONE background provider;
+# `providers.sidecar_chain` in the config lists more, tried in order behind it.
+# The ladder loop below already steps to the next rung on any error and rests
+# a rung that answers 429, so a provider whose free quota is spent hands over
+# to the next one exactly the way Gemini models already do.
+#
+# A provider with no key or no model is left off here, rather than tried and
+# failing with a "404 not configured" that would set it aside for six hours.
+def _provider_cfg(provs: dict, pid: str) -> dict:
+    """The settings block for one provider id, as config_manager stores it."""
+    try:
+        from memory.config_manager import get_provider_config
+        return get_provider_config(pid)
+    except Exception:
+        return (provs.get("configs") or {}).get(pid) or {}
+
+
+def _provider_chain() -> tuple[str, ...]:
+    global _chain_cache
+    try:
+        mtime = _KEY_FILE.stat().st_mtime
+    except OSError:
+        return ()
+    with _prov_lock:
+        if _chain_cache[0] == mtime:
+            return _chain_cache[1]
+    try:
+        # Read from _KEY_FILE itself (not config_manager) so whatever file this
+        # module was pointed at is the one the chain comes from.
+        _provs = (json.loads(_KEY_FILE.read_text(encoding="utf-8")) or {}).get("providers") or {}
+        wanted = [c for c in (_provs.get("sidecar_chain") or []) if isinstance(c, str) and c]
+        if wanted:   # providers/ stays unimported on an install with no chain
+            from providers import registry
+            chain = tuple(pid for pid in wanted
+                          if not registry.missing_fields(pid, _provider_cfg(_provs, pid)))
+        else:
+            chain = ()
+    except Exception as e:
+        print(f"[Gemini] provider chain unreadable: {e}")
+        chain = ()
+    with _prov_lock:
+        _chain_cache = (mtime, chain)
+    return chain
+# ── END LOCAL CHANGE ──────────────────────────────────────────────────────────
 
 
 def _provider_first() -> bool:
