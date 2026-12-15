@@ -241,6 +241,15 @@ def _sign_in(service: str) -> str:
             f"{info['label']} account; your browser may open for it.")
 
 
+def _speaker() -> str:
+    """Whoever is speaking now: Pak Abu or Limah."""
+    try:
+        from memory.config_manager import get_assistant_name
+        return get_assistant_name()
+    except Exception:
+        return "Pak Abu"
+
+
 def _short(text: str, n: int = 400) -> str:
     text = " ".join(text.split())
     return text if len(text) <= n else text[:n].rsplit(" ", 1)[0] + "…"
@@ -281,7 +290,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             answer = _ask(service, question)
             try:
                 player.show_content(f"{label} says", answer[:4000])
-                player.write_log(f"Pak Abu: {label} answered.")
+                player.write_log(f"{_speaker()}: {label} answered.")
                 say = getattr(player, "request_say", None)
                 if say:
                     say(f"{label} answered. Give the user the gist in one or two "
