@@ -144,6 +144,17 @@ check("grok_ask_refused_not_run", not seen and "can't ask grok" in r.lower()
 check("grok_sign_in_still_offered", "grok" in A._SERVICES)
 A._which, A.subprocess.run = real_which, real_run
 
+# grok status: signed in = its auth file exists and is not empty (never read)
+import tempfile as _tf2
+gdir = Path(_tf2.mkdtemp())
+real_auth = A._GROK_AUTH
+A._which = lambda exe: f"C:/bin/{exe}.exe"
+A._GROK_AUTH = gdir / "auth.json"
+check("grok_status_signed_out_without_file", A._signed_in("grok") is False)
+A._GROK_AUTH.write_text("x", encoding="utf-8")
+check("grok_status_signed_in_with_file", A._signed_in("grok") is True)
+A._GROK_AUTH, A._which = real_auth, real_which
+
 check("plugin_declares_actions", A.PLUGIN["name"] == "ask_ai"
       and "service" in A.PLUGIN["parameters"]["properties"])
 

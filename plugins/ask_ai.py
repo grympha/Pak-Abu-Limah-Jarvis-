@@ -95,6 +95,11 @@ def _codex_model() -> str | None:
         return None
 
 
+# Grok keeps its sign-in here. Pak Abu only checks that it exists; it never
+# opens it.
+_GROK_AUTH = Path.home() / ".grok" / "auth.json"
+
+
 def _which(exe: str) -> str | None:
     found = shutil.which(exe)
     if found:
@@ -193,6 +198,12 @@ def _signed_in(service: str) -> bool | None:
     """True / False, or None when the app is not installed."""
     if not _which(_SERVICES[service]["exe"]):
         return None
+    if service == "grok":
+        # `grok usage` only works inside Grok's own window.
+        try:
+            return _GROK_AUTH.is_file() and _GROK_AUTH.stat().st_size > 0
+        except OSError:
+            return False
     try:
         r = _exec(_status_command(service), timeout=30)
     except Exception:
