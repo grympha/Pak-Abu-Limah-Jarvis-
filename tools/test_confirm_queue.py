@@ -144,5 +144,24 @@ m = confirm.request(key="x", title="X", detail="", run=lambda: ran.append(1) or 
                     on_cancel=lambda: cancelled.append(1))
 check("headless_still_refuses", not ran and cancelled == [1] and "not done" in m.lower(), m)
 
+# stale_click_ignored: the user's click was on A's banner, but A expired and B
+# became head before the click arrived. B must not run on A's click.
+tokens = []
+ran_b = []
+confirm._reset_for_tests()
+confirm.bind(lambda t, d, token: tokens.append((t, token)), lambda: None, None)
+confirm.request(key="a", title="A", detail="", run=lambda: "a")
+confirm.request(key="b", title="B", detail="", run=lambda: ran_b.append(1) or "b")
+a_token = tokens[0][1]
+confirm.withdraw("a")                 # A leaves; B is shown with its own token
+check("stale_click: B shown with a new token", len(tokens) == 2 and tokens[1][1] != a_token, tokens)
+confirm.resolve(True, token=a_token)  # the late click on A's banner
+time.sleep(0.2)
+check("stale_click_ignored", not ran_b and confirm.pending_title() == "B", (ran_b, confirm.pending_title()))
+confirm.resolve(True, token=tokens[1][1])
+time.sleep(0.2)
+check("matching_token_runs", ran_b == [1], ran_b)
+confirm._reset_for_tests()
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)

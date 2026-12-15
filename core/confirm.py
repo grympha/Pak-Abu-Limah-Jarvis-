@@ -60,6 +60,7 @@ class _Pending:
     # (plugins/screen_agent) is released at once.
     report:    Optional[Callable[[str], None]] = None
     on_cancel: Optional[Callable[[], None]] = None
+    token:     int = 0        # which banner an answer belongs to
 
 
 # PAK ABU: a queue, not a single slot. "Message Ali and Siti" makes two gated
@@ -70,6 +71,8 @@ _queue: "deque[_Pending]" = deque()
 _lock = threading.Lock()
 _gen = 0                                   # bumps whenever the head changes
 _timer: Optional[threading.Timer] = None
+_next_token = 0
+_show_takes_token = False
 
 # Set once at startup by main.py. Signature: (title, detail) -> None for show,
 # and () -> None for hide. Both are marshalled onto the Qt thread by the UI.
@@ -80,8 +83,20 @@ _log_cb:  Optional[Callable[[str], None]] = None
 
 def bind(show, hide, log=None) -> None:
     """Wire this module to the HUD. Called once from main.py at startup."""
-    global _show_cb, _hide_cb, _log_cb
+    global _show_cb, _hide_cb, _log_cb, _show_takes_token
     _show_cb, _hide_cb, _log_cb = show, hide, log
+    # A banner that is handed a token returns it with the answer, so a click
+    # meant for a banner that has since gone can never answer the next one.
+    _show_takes_token = False
+    if show is not None:
+        try:
+            import inspect
+            ps = inspect.signature(show).parameters.values()
+            _show_takes_token = (any(p.kind == p.VAR_POSITIONAL for p in ps)
+                                 or len([p for p in ps if p.kind in (p.POSITIONAL_ONLY,
+                                         p.POSITIONAL_OR_KEYWORD)]) >= 3)
+        except (TypeError, ValueError):
+            pass
 
 
 def _log(msg: str) -> None:
@@ -135,7 +150,10 @@ def _show_head() -> None:
         try:
             if _show_cb is None:
                 raise RuntimeError("no interface")
-            _show_cb(head.title, head.detail)
+            if _show_takes_token:
+                _show_cb(head.title, head.detail, head.token)
+            else:
+                _show_cb(head.title, head.detail)
             return
         except Exception as e:
             print(f"[Confirm] could not show '{head.title}': {e}")
@@ -188,9 +206,11 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
         return (f"I cannot confirm '{title}' right now because the interface is "
                 f"not available, so I have not done it.")
 
-    item = _Pending(key=key, title=title, detail=detail, run=run, at=0.0,
-                    report=report, on_cancel=on_cancel)
+    global _next_token
     with _lock:
+        _next_token += 1
+        item = _Pending(key=key, title=title, detail=detail, run=run, at=0.0,
+                        report=report, on_cancel=on_cancel, token=_next_token)
         _queue.append(item)
         first = len(_queue) == 1
         waiting = len(_queue)
@@ -212,15 +232,24 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
     )
 
 
-def resolve(accepted: bool) -> None:
+def resolve(accepted: bool, token: Optional[int] = None) -> None:
     """Called by the UI when the user presses CONFIRM or CANCEL.
 
     Runs the stored callable on a worker thread — this is invoked from the Qt
     thread, and shutting the machine down from inside a button handler would
     freeze the interface on its way out. Then the next waiting one is shown."""
     with _lock:
-        p = _queue.popleft() if _queue else None
-        _stop_timer_locked()
+        if token is not None and (not _queue or _queue[0].token != token):
+            stale = True
+        else:
+            stale = False
+            p = _queue.popleft() if _queue else None
+            _stop_timer_locked()
+    if stale:
+        # The banner this answer came from is gone; the one now waiting has
+        # its own banner on the way and has not been answered.
+        _log("SYS: An answer arrived for a confirmation that had already closed — ignored.")
+        return
 
     if p is None:
         _hide()

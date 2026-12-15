@@ -1233,7 +1233,7 @@ def _blame(output: str, written: dict[str, str]) -> list[str]:
 def _test_and_fix(folder: Path, written: dict[str, str], changes: list,
                   plan: dict, instruction: str, context: str, player,
                   stack: dict | None = None, originals: dict | None = None,
-                  baseline: dict | None = None) -> dict:
+                  baseline: dict | None = None, may_run: bool = False) -> dict:
     """Check the written files — syntax for every format, safe imports, the
     project's own tests against how they stood before, and any profile's
     rules — rewrite whatever fails, repeat. Returns what still fails."""
@@ -1253,10 +1253,12 @@ def _test_and_fix(folder: Path, written: dict[str, str], changes: list,
         # A file already failing a rule is rewritten anyway; running it first
         # would only spend up to half a minute watching it freeze.
         to_run = {r: t for r, t in written.items() if r not in problems}
-        for rel, p in runtime_problems(folder, to_run, originals, stack,
-                                       log=lambda m: _log(player, m)).items():
+        # PAK ABU: importing the changed files runs them - only when approved.
+        found = (runtime_problems(folder, to_run, originals, stack,
+                                  log=lambda m: _log(player, m)) if may_run else {})
+        for rel, p in found.items():
             problems[rel] = (problems.get(rel, "") + " " + p).strip()
-        if stack.get("test_cmd") and not problems:
+        if may_run and stack.get("test_cmd") and not problems:
             _log(player, f"Running the project's own tests ({stack['test_name']})…")
             broke = test_regressions(baseline, run_tests(folder, stack))
             if broke:
@@ -1313,7 +1315,7 @@ def _improve_folder(folder: Path, instruction: str, player=None) -> str:
     context = _context(tree, texts, _CONTEXT_CHARS, outlines)
     # Understand the project before touching it: what it is, its own rules,
     # and — when it has no rules file — a brief written once and cached.
-    stack, baseline = None, None
+    stack, baseline, may_run = None, None, False
     try:
         from core.code_checks import (describe_stack, detect_stack, project_guide,
                                       rules_file, run_tests)
@@ -1327,7 +1329,10 @@ def _improve_folder(folder: Path, instruction: str, player=None) -> str:
             brief = _project_brief(folder, context, stack, player)
             if brief:
                 guide = brief + "\n\n" + guide
-        if stack.get("test_cmd"):
+        may_run = _approved(f"Run code in {folder.name}",
+                            "While improving it, Pak Abu runs its tests and loads the "
+                            "changed files to check them. Cancel to check them without running.")
+        if may_run and stack.get("test_cmd"):
             # How the tests stand BEFORE the change, so afterwards only
             # failures the change caused are blamed on it.
             _log(player, f"Running the project's tests first ({stack['test_name']})…")
@@ -1485,7 +1490,7 @@ def _improve_folder(folder: Path, instruction: str, player=None) -> str:
     # Test the result the way the app will use it, and fix what fails.
     failing = _test_and_fix(folder, written, changes, plan, instruction,
                             context, player, stack=stack, originals=texts,
-                            baseline=baseline)
+                            baseline=baseline, may_run=may_run)
 
     def restore() -> str:
         for rel in edited:

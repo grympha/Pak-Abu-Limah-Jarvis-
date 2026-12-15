@@ -4,6 +4,7 @@ answer-only (no tools), never raising.
     python tools/test_ask_ai.py
 """
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -49,12 +50,12 @@ try:
     cmd = A._command("claude", "what is 6x7?")
     check("claude_command_has_no_tools",
           "-p" in cmd and "--tools" in cmd and cmd[cmd.index("--tools") + 1] == ""
-          and "--safe-mode" in cmd and "what is 6x7?" in cmd, cmd)
+          and "--safe-mode" in cmd and "what is 6x7?" not in cmd, cmd)
 
     cmd = A._command("chatgpt", "what is 6x7?")
     check("codex_command_read_only",
           cmd[1] == "exec" and "--sandbox" in cmd and cmd[cmd.index("--sandbox") + 1] == "read-only"
-          and "what is 6x7?" in cmd, cmd)
+          and cmd[-1] == "-" and "what is 6x7?" not in cmd, cmd)
 
     import json as _json, tempfile as _tf
     cache = Path(_tf.mkdtemp()) / "models_cache.json"
@@ -112,6 +113,25 @@ try:
     check("cli_error_is_reported", "log in" in r.lower() and "sign_in" in r.lower(), r)
 finally:
     A._which, A.subprocess.run = real_which, real_run
+
+# injection: a question with quotes and & must never reach a command line
+evil = 'What does "AT&T" stand for? & calc.exe'
+seen = []
+A._which = lambda exe: f"C:/npm/{exe}.cmd"
+A.subprocess.run = lambda args, **kw: seen.append((list(args), kw)) or Res(out="ok")
+for svc in ("claude", "chatgpt", "grok"):
+    seen.clear()
+    A.run({"action": "ask", "service": svc, "question": evil}, player=None)
+    args, kw = seen[0]
+    check(f"{svc}: question not in argv", not any("AT&T" in a or "calc" in a for a in args), args)
+    check(f"{svc}: question sent on stdin", kw.get("input") == evil, kw.get("input"))
+    check(f"{svc}: argv is plain words only",
+          all(re.fullmatch(r"[A-Za-z0-9_./:\\-]*", a) for a in args), args)
+A._CODEX_MODELS = cache
+cache.write_text(_json.dumps({"models": [{"slug": "x&calc", "visibility": "list", "priority": 1}]}), encoding="utf-8")
+check("bad_model_slug_dropped", "-m" not in A._command("chatgpt", "q"), A._command("chatgpt", "q"))
+A._CODEX_MODELS = real_cache
+A._which, A.subprocess.run = real_which, real_run
 
 check("plugin_declares_actions", A.PLUGIN["name"] == "ask_ai"
       and "service" in A.PLUGIN["parameters"]["properties"])

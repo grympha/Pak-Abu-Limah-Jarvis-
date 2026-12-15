@@ -37,7 +37,18 @@ _RISKY_RE = re.compile(
     re.IGNORECASE,
 )
 
-_SHIFT_DELETE = re.compile(r"shift\s*\+\s*del(?:ete)?\b", re.IGNORECASE)
+_SHIFT_DELETE = re.compile(r"shift\w*\s*\+\s*del(?:ete)?\b", re.IGNORECASE)
+
+
+def _keys_text(*vals) -> str:
+    """Key combos as one 'a+b' string, whether given as text or a list."""
+    parts = []
+    for v in vals:
+        if isinstance(v, (list, tuple)):
+            parts.append("+".join(str(x) for x in v))
+        elif v:
+            parts.append(str(v))
+    return " ".join(parts)
 
 
 @dataclass(frozen=True)
@@ -57,18 +68,22 @@ def _risky(text: str) -> Optional[str]:
     return m.group(0) if m else None
 
 
-def _existing_file(raw: str) -> Optional[Path]:
-    if not raw:
-        return None
+def _target(raw: str, name: str = "") -> Path:
+    """The path file_controller will act on: path, then name inside it - the
+    same `base / name` every one of its handlers builds."""
     try:
         from actions.file_controller import _resolve_path
-        p = _resolve_path(raw)
+        base = _resolve_path(raw)
     except Exception:
-        p = Path(raw).expanduser()
+        base = Path(raw or ".").expanduser()
+    return (base / name) if name else base
+
+
+def _is_file(p: Path) -> bool:
     try:
-        return p if p.is_file() else None
+        return p.is_file()
     except OSError:
-        return None
+        return False
 
 
 def classify(tool: str, params: dict) -> Optional[Gate]:
@@ -91,13 +106,24 @@ def _classify(tool: str, p: dict) -> Optional[Gate]:
                      f"“{str(p.get('message_text') or '').strip()}”")
 
     if tool == "file_controller":
-        path = str(p.get("path") or "").strip()
-        name = Path(path).name or path or "this item"
+        raw = str(p.get("path") or "").strip()
+        name = str(p.get("name") or "").strip()
+        target = _target(raw, name)
+        shown = target.name or str(target)
         if action == "delete":
-            return _gate(f"Delete {name}", path)
-        if action == "write" and _existing_file(path) is not None:
-            return _gate(f"Overwrite {name}", f"{path} — its current content will be replaced.")
+            return _gate(f"Delete {shown}", str(target))
+        if action in ("write", "create_file") and _is_file(target):
+            return _gate(f"Overwrite {shown}", f"{target} — its current content will be replaced.")
         return None
+
+    if tool == "code_helper" and action in ("run", "build"):
+        what = str(p.get("file_path") or p.get("description") or "the code").strip()
+        verb = "Run" if action == "run" else "Build and run"
+        return _gate(f"{verb} code: {what[:60]}", "Runs a program on this computer.")
+
+    if tool == "file_processor" and action == "run":
+        what = str(p.get("file_path") or "the file").strip()
+        return _gate(f"Run {Path(what).name or what}", f"{what} — runs a program on this computer.")
 
     if tool == "browser_control":
         if action == "fill_form":
@@ -112,7 +138,7 @@ def _classify(tool: str, p: dict) -> Optional[Gate]:
 
     if tool == "computer_control":
         if action in ("hotkey", "press"):
-            keys = f"{p.get('keys') or ''} {p.get('key') or ''}"
+            keys = _keys_text(p.get("keys"), p.get("key"))
             if _SHIFT_DELETE.search(keys):
                 return _gate("Permanently delete the selection",
                              "Shift+Delete skips the Recycle Bin.")

@@ -70,5 +70,21 @@ check("bad_params_never_raise", G("file_controller", None) is None and G("browse
 long = G("send_message", {"receiver": "A" * 500, "message_text": "b" * 2000})
 check("lengths_capped", long is not None and len(long.title) <= 120 and len(long.detail) <= 300, long)
 
+# review fixes: the handler's real target is path/name
+gw = G("file_controller", {"action": "write", "path": str(tmp), "name": "old.txt"})
+check("write_path_plus_name_gated", gw is not None and "old.txt" in gw.title, gw)
+gd = G("file_controller", {"action": "delete", "path": str(tmp), "name": "old.txt"})
+check("delete_title_names_file", gd is not None and "old.txt" in gd.title and str(tmp) in gd.detail, gd)
+check("create_file_over_existing_gated",
+      G("file_controller", {"action": "create_file", "path": str(tmp), "name": "old.txt"}) is not None)
+check("create_new_file_not_gated",
+      G("file_controller", {"action": "create_file", "path": str(tmp), "name": "brand_new.txt"}) is None)
+check("shift_delete_list_gated", G("computer_control", {"action": "hotkey", "keys": ["shift", "delete"]}) is not None)
+check("shiftleft_delete_gated", G("computer_control", {"action": "hotkey", "keys": "shiftleft+delete"}) is not None)
+check("code_helper_run_gated", G("code_helper", {"action": "run", "file_path": "x.py"}) is not None)
+check("code_helper_build_gated", G("code_helper", {"action": "build", "description": "a game"}) is not None)
+check("code_helper_write_not_gated", G("code_helper", {"action": "write", "description": "a game"}) is None)
+check("file_processor_run_gated", G("file_processor", {"action": "run", "file_path": "x.py"}) is not None)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)

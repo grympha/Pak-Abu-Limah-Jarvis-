@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -88,7 +89,8 @@ def _codex_model() -> str | None:
         listed = [m for m in models if isinstance(m, dict) and m.get("slug")
                   and m.get("visibility") == "list"]
         listed.sort(key=lambda m: m.get("priority", 1e9))
-        return listed[0]["slug"] if listed else None
+        slug = listed[0]["slug"] if listed else None
+        return slug if slug and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", slug) else None
     except Exception:
         return None
 
@@ -113,14 +115,17 @@ def _service(raw) -> str | None:
 
 def _command(service: str, question: str) -> list[str]:
     exe = _which(_SERVICES[service]["exe"]) or _SERVICES[service]["exe"]
+    # The question goes on stdin, never on the command line: codex (and any
+    # npm-installed CLI) is a .cmd file that cmd.exe re-parses, and a question
+    # holding '"' and '&' would run as a second command there.
     if service == "claude":
-        return [exe, "-p", question, "--tools", "", "--safe-mode",
+        return [exe, "-p", "--tools", "", "--safe-mode",
                 "--strict-mcp-config", "--output-format", "text"]
     if service == "chatgpt":
         model = _codex_model()
         return ([exe, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral"]
-                + (["-m", model] if model else []) + [question])
-    return [exe, "-p", question, "--permission-mode", "dontAsk", "--sandbox", "enabled",
+                + (["-m", model] if model else []) + ["-"])
+    return [exe, "-p", "--permission-mode", "dontAsk", "--sandbox", "enabled",
             "--no-subagents", "--no-memory", "--max-turns", "3",
             "--output-format", "plain"]
 
@@ -139,11 +144,11 @@ def _login_command(service: str) -> list[str]:
             "grok":    [exe, "login"]}[service]
 
 
-def _exec(args: list[str], timeout: int = TIMEOUT_S):
+def _exec(args: list[str], timeout: int = TIMEOUT_S, stdin_text: str = ""):
     _SCRATCH.mkdir(exist_ok=True)
     return subprocess.run(
         args, capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=timeout, cwd=str(_SCRATCH), stdin=subprocess.DEVNULL,
+        timeout=timeout, cwd=str(_SCRATCH), input=stdin_text,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
 
@@ -154,7 +159,7 @@ def _ask(service: str, question: str) -> str:
     if not _which(info["exe"]):
         return f"{info['app']} is not installed, so I can't ask {info['label']}; {info['install']}."
     try:
-        r = _exec(_command(service, question))
+        r = _exec(_command(service, question), stdin_text=question)
     except subprocess.TimeoutExpired:
         return f"{info['label']} took too long to answer (over {TIMEOUT_S} seconds)."
     except Exception as e:

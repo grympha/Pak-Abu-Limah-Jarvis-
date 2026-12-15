@@ -109,5 +109,25 @@ try:
 finally:
     D.subprocess.run, confirm.ask_and_wait = real_run, real_ask
 
+# improve mode: without approval it never runs the project's tests or imports
+# the changed files - static checks only.
+import core.code_checks as CC
+real_cc = (CC.runtime_problems, CC.run_tests, CC.static_problems)
+ran_code = []
+CC.runtime_problems = lambda *a, **k: ran_code.append("import") or {}
+CC.run_tests = lambda *a, **k: ran_code.append("tests") or {"ok": True, "failed": []}
+CC.static_problems = lambda *a, **k: {}
+try:
+    left = D._test_and_fix(tmp, {"a.py": "x = 1\n"}, [], {}, "", "", None,
+                           stack={"test_cmd": "pytest", "test_name": "pytest"},
+                           may_run=False)
+    check("improve_runs_no_code_when_declined", ran_code == [] and left == {}, ran_code)
+    ran_code.clear()
+    D._test_and_fix(tmp, {"a.py": "x = 1\n"}, [], {}, "", "", None,
+                    stack={"test_cmd": "pytest", "test_name": "pytest"}, may_run=True)
+    check("improve_runs_code_when_approved", "import" in ran_code and "tests" in ran_code, ran_code)
+finally:
+    CC.runtime_problems, CC.run_tests, CC.static_problems = real_cc
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)
