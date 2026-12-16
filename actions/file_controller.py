@@ -727,12 +727,21 @@ def file_controller(
             )
 
         elif action == "find":
-            return find_files(
-                name=name or params.get("name", ""),
-                extension=params.get("extension", ""),
-                path=path,
-                max_results=min(int(params.get("max_results", 20)), 50),
-            )
+            kw = dict(name=name or params.get("name", ""),
+                      extension=params.get("extension", ""),
+                      max_results=min(int(params.get("max_results", 20)), 50))
+            first = find_files(path=path, **kw)
+            # PAK ABU: no place named and nothing on the Desktop -> also look
+            # in the saved extra roots (D:), so it is not "not found" first.
+            if params.get("path") or first.startswith("Found"):
+                return first
+            for root in _roots()[len(_SAFE_ROOTS):]:
+                more = find_files(path=str(root), **kw)
+                if more.startswith("Found"):
+                    return more
+            return first + " (also looked in " + ", ".join(
+                str(r) for r in _roots()[len(_SAFE_ROOTS):]) + ")" \
+                if len(_roots()) > len(_SAFE_ROOTS) else first
 
         elif action == "largest":
             return get_largest_files(

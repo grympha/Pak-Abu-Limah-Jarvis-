@@ -53,6 +53,20 @@ check("system_still_denied", not F._is_safe_path(Path(os.environ.get("WINDIR", "
 cfg["file_roots"] = ["Z:/does/not/exist", 5, None]
 check("bad_roots_ignored", F._is_safe_path(home) and not F._is_safe_path(drive))
 
+# no place named: Desktop has nothing, so the saved roots are searched too
+cfg["file_roots"] = [str(drive)]
+desk = home / "Desktop"; desk.mkdir()
+F._get_desktop = lambda: desk
+r = F.file_controller({"action": "find", "name": "grympha trading"})
+check("unnamed_place_reaches_roots", "📁 Grympha Trading Desk" in r and str(drive) in r, r)
+(desk / "grympha trading notes.txt").write_text("x")
+r = F.file_controller({"action": "find", "name": "grympha trading"})
+check("desktop_hit_first", "grympha trading notes.txt" in r, r)
+r = F.file_controller({"action": "find", "name": "grympha trading", "path": "desktop"})
+check("named_place_only_there", "notes.txt" in r and str(drive) not in r, r)
+r = F.file_controller({"action": "find", "name": "nothing-like-this-xyz"})
+check("none_anywhere_says_where", "not found" in r.lower() or "no " in r.lower(), r)
+
 import shutil; shutil.rmtree(tmp, ignore_errors=True)
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.stdout.flush(); os._exit(1 if fails else 0)
