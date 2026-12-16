@@ -454,6 +454,51 @@ def _to_live_parts(contents) -> list:
     return parts
 
 
+def _is_pil(item) -> bool:
+    try:
+        from PIL import Image
+        return isinstance(item, Image.Image)
+    except Exception:
+        return False
+
+
+def _carries_image(contents) -> bool:
+    """PAK ABU: True when the request holds a picture (a PIL image or an
+    image/* part) - only models that see may answer it."""
+    items = contents if isinstance(contents, (list, tuple)) else [contents]
+    for item in items:
+        if _is_pil(item):
+            return True
+        blob = getattr(item, "inline_data", None)
+        if blob is None and isinstance(item, dict):
+            blob = item.get("inline_data")
+        mime = (getattr(blob, "mime_type", None) or
+                (blob.get("mime_type") if isinstance(blob, dict) else None) or "")
+        if str(mime).startswith("image/"):
+            return True
+    return False
+
+
+def _pil_to_parts(contents):
+    """PIL images -> PNG image parts, which every rung (Live included) reads;
+    Live used to drop a PIL image and answer from the words alone."""
+    items = contents if isinstance(contents, (list, tuple)) else [contents]
+    if not any(_is_pil(i) for i in items):
+        return contents
+    import io
+    from google.genai import types
+    out = []
+    for item in items:
+        if _is_pil(item):
+            buf = io.BytesIO()
+            img = item if item.mode in ("RGB", "RGBA", "L") else item.convert("RGB")
+            img.save(buf, format="PNG")
+            out.append(types.Part.from_bytes(data=buf.getvalue(), mime_type="image/png"))
+        else:
+            out.append(item)
+    return out
+
+
 def _carries_recording(contents) -> bool:
     """True when the request holds a sound or video file rather than text or a
     still image.
@@ -803,6 +848,12 @@ def call(contents, tier: str = FAST, config=None,
         chosen = PROVIDER_PREFIX + provider
         rungs = (chosen,) + tuple(r for r in rungs if r != chosen)
         ladder = (chosen,) + tuple(m for m in ladder if m != chosen)
+
+    # PAK ABU: a picture is a vision request whether or not the caller said
+    # so (file_processor did not, and Groq answered "I can't see images").
+    if _carries_image(contents):
+        vision = True
+        contents = _pil_to_parts(contents)
 
     if vision and not provider:
         # Gemini reads pictures; a provider the user added may not.
