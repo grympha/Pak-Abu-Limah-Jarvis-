@@ -56,5 +56,35 @@ check("login_maxlength_is_key_len", f'maxlength="{KEY_LEN}"' in page, re.findall
 check("login_no_hardcoded_6", "length < 6" not in login and "length === 6" not in login and "6-character" not in login)
 check("keylen_filled", "__KEYLEN__" not in page)
 
+# 5. the reply socket comes back by itself after the phone sleeps or the link drops
+check("app_reconnects", "function _connect" in app and "setTimeout(_connect" in app)
+check("app_reconnects_on_return", "visibilitychange" in app and "'online'" in app)
+check("app_expired_goes_to_login", "4001" in app and "location.replace('/login')" in app)
+check("app_skips_replayed", "_seen" in app)
+check("app_no_dead_end", "refresh to reconnect" not in app)
+
+import asyncio as _aio
+_d = DashboardServer()
+_aio.run(_d.broadcast({"type": "sys", "text": "hi"}))
+_aio.run(_d.broadcast({"type": "log", "speaker": "jarvis", "text": "x", "ts": "keep"}))
+check("server_stamps_every_entry", all(h.get("ts") for h in _d._history) and _d._history[-1]["ts"] == "keep", _d._history)
+
+# 6. an expired login is told so (4001), not just dropped, so the page can sign in again
+import warnings; warnings.filterwarnings("ignore")
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+_c = TestClient(DashboardServer().app)
+# A browser only sees 4001 if the socket was accepted first; refused before
+# that, it reports a bare 1006. So: accepted, THEN closed with 4001.
+_stage, _code = "connect", None
+try:
+    _ctx = _c.websocket_connect("/ws?token=expired")
+    _w = _ctx.__enter__()
+    _stage = "open"
+    _w.receive_json()
+except WebSocketDisconnect as e:
+    _code = e.code
+check("expired_login_gets_4001", _stage == "open" and _code == 4001, (_stage, _code))
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)

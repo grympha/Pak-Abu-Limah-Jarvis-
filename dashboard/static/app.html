@@ -262,19 +262,61 @@
 
     const _wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
     const _wsUrl   = `${_wsProto}://${location.host}/ws?token=${encodeURIComponent(_authToken)}`;
-    const ws       = new WebSocket(_wsUrl);
 
-    ws.onopen    = () => { sys('Remote session active.'); toast('Connected to Pak Abu'); };
-    ws.onclose   = () => sys('Connection lost — refresh to reconnect.');
-    ws.onerror   = () => sys('Connection error.');
-    ws.onmessage = (e) => {
-      const m = JSON.parse(e.data);
-      if (m.type === 'log')           append(m.speaker, m.text);
-      if (m.type === 'status')        setStatus(m.state);
-      if (m.type === 'wake')          sys('Wake word detected — connecting…');
-      if (m.type === 'sys')           sys(m.text);
-      if (m.type === 'file_received') _onFileReceived(m);
-    };
+    // PAK ABU: the reply socket reconnects by itself. A phone drops it whenever
+    // the screen sleeps, the app goes to the background or the network
+    // changes; typed messages still reach the PC (plain HTTP), so without this
+    // Limah answered into a closed socket and the phone showed nothing.
+    // On every connect the server replays its last 50 entries: the ones this
+    // page has already shown are skipped (_seen), the ones missed are added.
+    let ws = null, _everOpen = false, _dropped = false, _retry = 0, _retryTimer = null;
+    const _seen = new Set();
+
+    function _connect() {
+      clearTimeout(_retryTimer); _retryTimer = null;
+      if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+      const sock = new WebSocket(_wsUrl);
+      ws = sock;
+      sock.onopen = () => {
+        _retry = 0;
+        if (!_everOpen) { sys('Remote session active.'); toast('Connected to ' + _NAME); }
+        else if (_dropped) { sys('Reconnected.'); }
+        _everOpen = true; _dropped = false;
+      };
+      sock.onclose = (e) => {
+        if (ws !== sock) return;
+        if (e.code === 4001) {                 // session expired (PC restarted): sign in again
+          sessionStorage.removeItem('jarvis_token');
+          location.replace('/login');
+          return;
+        }
+        if (!_dropped && _everOpen) sys('Connection lost — reconnecting…');
+        _dropped = true;
+        pill.className = 'pill'; stTxt.textContent = 'Reconnecting';
+        const wait = Math.min(15000, 1000 * Math.pow(2, _retry++));
+        _retryTimer = setTimeout(_connect, wait);
+      };
+      sock.onmessage = (e) => {
+        const m = JSON.parse(e.data);
+        if (m.ts) {                            // the server stamps every entry: show each once
+          const k = m.type + '|' + (m.speaker || '') + '|' + m.ts + '|' + (m.text || m.name || m.state || '');
+          if (_seen.has(k)) return;
+          _seen.add(k);
+        }
+        if (m.type === 'log')           append(m.speaker, m.text);
+        if (m.type === 'status')        setStatus(m.state);
+        if (m.type === 'wake')          sys('Wake word detected — connecting…');
+        if (m.type === 'sys')           sys(m.text);
+        if (m.type === 'file_received') _onFileReceived(m);
+      };
+    }
+
+    function _connectNow() {
+      if (!ws || ws.readyState > 1) { _retry = 0; _connect(); }
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) _connectNow(); });
+    window.addEventListener('online', _connectNow);
+    window.addEventListener('pageshow', _connectNow);
 
     function setStatus(s) {
       if (s === 'active') {
@@ -682,6 +724,7 @@
     }
 
     words();
+    _connect();
 
     function _stopVoice() {
       _stopReply();

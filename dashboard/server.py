@@ -856,6 +856,10 @@ class DashboardServer:
     # ── broadcast ────────────────────────────────────────────────────────
 
     async def broadcast(self, msg: dict) -> None:
+        # PAK ABU: every entry gets a stamp, so a phone that reconnects and is
+        # sent the history again can skip what it already shows.
+        msg = dict(msg)
+        msg.setdefault("ts", f"{time.time():.6f}")
         self._history.append(msg)
         if len(self._history) > 300:
             self._history = self._history[-300:]
@@ -1186,6 +1190,10 @@ class DashboardServer:
         async def ws_ep(websocket: WebSocket, token: str = ""):
             tok = token.strip()
             if not _valid(tok):
+                # Accept, THEN close: refused before the handshake a browser
+                # sees only a bare 1006 and cannot tell "expired" from "network
+                # down", so the phone page kept retrying a dead login.
+                await websocket.accept()
                 await websocket.close(code=4001)
                 return
             await websocket.accept()
