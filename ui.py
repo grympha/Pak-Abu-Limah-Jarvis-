@@ -105,6 +105,13 @@ class JarvisUI:
         self._win = MainWindow(face_path)
         self.root = _RootShim(self._app)
         self._win.show()
+        # PAK ABU: minimise hides to the system tray (gui/tray.py).
+        try:
+            from gui.tray import Tray
+            self._tray = Tray(self._win)
+        except Exception as e:
+            print(f"[UI] system tray not available: {e}")
+            self._tray = None
 
     @property
     def muted(self) -> bool:
