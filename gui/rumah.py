@@ -690,11 +690,11 @@ class _MiniEmblem(QWidget):
         self.setFixedSize(44, 44)
 
     def paintEvent(self, _):
-        from gui.emblems import EMBLEMS
+        from gui.emblems import FLAT        # small picker icon: the flat drawing
         p = QPainter(self)
         if not p.isActive():
             return
-        fn = EMBLEMS.get(self.emblem) or EMBLEMS["keris"]
+        fn = FLAT.get(self.emblem) or FLAT["keris"]
         fn(p, 22, 22, 21, 0.0, False)
         p.end()
 

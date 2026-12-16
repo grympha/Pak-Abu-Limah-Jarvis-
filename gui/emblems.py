@@ -115,18 +115,24 @@ _PAMOR = None
 
 
 def paint_keris(p: QPainter, cx: float, cy: float, r: float, amp: float = 0.0, live: bool = False) -> None:
-    global _BLADE, _PAMOR
     if not _ok(r):
         return
     amp = _amp(amp)
-    if _BLADE is None:
-        _BLADE, _PAMOR = _blade_path(), _pamor_paths()
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.translate(cx, cy)
     p.scale(r / 150.0, r / 150.0)
-    _rings(p, amp, live)
+    _keris_back(p, amp, live)
+    _keris_obj(p, amp)
+    _keris_gem(p, amp, live)
+    p.restore()
 
+
+# PAK ABU: each emblem in three parts, in its 300-unit space - the backdrop it
+# stands on, the object itself, and the gem that glows with the voice - so
+# gui/emblem3d.py can give the object depth and motion on its own.
+def _keris_back(p: QPainter, amp: float, live: bool) -> None:
+    _rings(p, amp, live)
     # a quiet crescent behind
     moon = QPainterPath()
     moon.addEllipse(QPointF(-40, 0), 118, 118)
@@ -136,6 +142,12 @@ def paint_keris(p: QPainter, cx: float, cy: float, r: float, amp: float = 0.0, l
     p.setBrush(QBrush(_col(C.PRI, 0.22)))
     p.drawPath(moon.subtracted(cut))
 
+
+def _keris_obj(p: QPainter, amp: float) -> None:
+    global _BLADE, _PAMOR
+    if _BLADE is None:
+        _BLADE, _PAMOR = _blade_path(), _pamor_paths()
+    p.save()
     p.rotate(-8)
     steel = QLinearGradient(-16, 0, 16, 0)
     steel.setColorAt(0.0, QColor(STEEL_DARK))
@@ -181,7 +193,12 @@ def paint_keris(p: QPainter, cx: float, cy: float, r: float, amp: float = 0.0, l
         carve = QPainterPath(QPointF(-6, y))
         carve.quadTo(2, y + 4, 10, y)
         p.drawPath(carve)
+    p.restore()
 
+
+def _keris_gem(p: QPainter, amp: float, live: bool) -> None:
+    p.save()
+    p.rotate(-8)
     _gem(p, 0, 51, 4.2, amp, live)
     p.restore()
 
@@ -195,8 +212,14 @@ def paint_pendekar(p: QPainter, cx: float, cy: float, r: float, amp: float = 0.0
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.translate(cx, cy)
     p.scale(r / 150.0, r / 150.0)
-    _rings(p, amp, live)
+    _pendekar_back(p, amp, live)
+    _pendekar_obj(p, amp)
+    _pendekar_gem(p, amp, live)
+    p.restore()
 
+
+def _pendekar_back(p: QPainter, amp: float, live: bool) -> None:
+    _rings(p, amp, live)
     moon = QRadialGradient(0, 0, 112)
     moon.setColorAt(0.0, _col(C.ACC2))
     moon.setColorAt(1.0, _col(C.PRI))
@@ -204,6 +227,9 @@ def paint_pendekar(p: QPainter, cx: float, cy: float, r: float, amp: float = 0.0
     p.setBrush(QBrush(moon))
     p.drawEllipse(QPointF(0, 0), 112, 112)
 
+
+def _pendekar_obj(p: QPainter, amp: float) -> None:
+    p.save()
     shadow = QColor(SHADOW)
 
     def limb(points, width):
@@ -278,11 +304,21 @@ def paint_pendekar(p: QPainter, cx: float, cy: float, r: float, amp: float = 0.0
 
     p.setPen(QPen(_col(C.PRI, 0.7), 1.5))
     p.drawLine(QPointF(-90, 86), QPointF(90, 86))
-    _gem(p, 0, -124, 5.0, amp, live)
     p.restore()
 
 
-EMBLEMS = {"keris": paint_keris, "pendekar": paint_pendekar}
+def _pendekar_gem(p: QPainter, amp: float, live: bool) -> None:
+    _gem(p, 0, -124, 5.0, amp, live)
+
+
+FLAT = {"keris": paint_keris, "pendekar": paint_pendekar}
+PARTS = {
+    "keris":    {"back": _keris_back, "obj": _keris_obj, "gem": _keris_gem},
+    "pendekar": {"back": _pendekar_back, "obj": _pendekar_obj, "gem": _pendekar_gem},
+}
+# The centre of the window uses the 3D, animated versions (gui/emblem3d.py).
+from gui.emblem3d import keris_3d, pendekar_3d  # noqa: E402
+EMBLEMS = {"keris": keris_3d, "pendekar": pendekar_3d}
 
 
 # ── the arch ─────────────────────────────────────────────────────────────────
