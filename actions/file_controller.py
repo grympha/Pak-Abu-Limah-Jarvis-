@@ -94,13 +94,28 @@ _SAFE_ROOTS: list[Path] = [
     Path.home(),
 ]
 
+def _roots() -> list[Path]:
+    """The home folder plus PAK ABU's saved extra roots (file_roots), each
+    only while it exists. Read every call, so a change needs no restart."""
+    roots = list(_SAFE_ROOTS)
+    try:
+        from memory.config_manager import get_file_roots
+        for r in get_file_roots():
+            p = Path(r).expanduser()
+            if p.exists():
+                roots.append(p)
+    except Exception as e:
+        print(f"[file] extra roots not read: {e}")
+    return roots
+
+
 def _is_safe_path(target: Path) -> bool:
-    """Is the given path inside _SAFE_ROOTS? If not, reject the operation."""
+    """Is the given path inside an allowed root? If not, reject the operation."""
     try:
         resolved = target.resolve()
         return any(
             resolved == root.resolve() or resolved.is_relative_to(root.resolve())
-            for root in _SAFE_ROOTS
+            for root in _roots()
         )
     except Exception:
         return False
@@ -450,6 +465,10 @@ def write_file(path: str, name: str = "", content: str = "",
         return f"Could not write file: {e}"
 
 
+_SKIP_DIRS = {"system volume information", "windows", "node_modules", "__pycache__",
+              "site-packages", "appdata", "programdata"}
+
+
 def find_files(name: str = "", extension: str = "",
                path: str = "home", max_results: int = 20) -> str:
     try:
@@ -459,26 +478,42 @@ def find_files(name: str = "", extension: str = "",
         if not search_path.exists():
             return f"Search path not found: {path}"
 
-        results    = []
-        dir_count  = 0
-        max_dirs   = 500  # performance + safety limit
-
-        for item in search_path.rglob("*"):
-            if item.is_dir():
-                dir_count += 1
-                if dir_count > max_dirs:
+        # PAK ABU: shallow folders first (a whole drive is searched level by
+        # level, not one deep branch), folders match by name too, and system
+        # and tool folders are skipped.
+        results  = []
+        max_dirs = 5000   # performance + safety limit
+        seen     = 0
+        queue    = [search_path]
+        want     = name.lower()
+        while queue and len(results) < max_results and seen < max_dirs:
+            folder = queue.pop(0)
+            seen += 1
+            try:
+                entries = sorted(os.scandir(folder), key=lambda e: e.name.lower())
+            except OSError:
+                continue
+            for e in entries:
+                low = e.name.lower()
+                try:
+                    is_dir = e.is_dir(follow_symlinks=False)
+                except OSError:
+                    continue
+                if is_dir:
+                    if low.startswith(("$", ".")) or low in _SKIP_DIRS:
+                        continue
+                    queue.append(Path(e.path))
+                    if want and not extension and want in low:
+                        results.append(f"📁 {e.name} — {folder}")
+                elif e.is_file():
+                    if extension and not low.endswith(extension.lower()):
+                        continue
+                    if want and want not in low:
+                        continue
+                    size = _format_size(e.stat().st_size)
+                    results.append(f"📄 {e.name} ({size}) — {folder}")
+                if len(results) >= max_results:
                     break
-                continue
-            if not item.is_file():
-                continue
-            if extension and item.suffix.lower() != extension.lower():
-                continue
-            if name and name.lower() not in item.name.lower():
-                continue
-            size = _format_size(item.stat().st_size)
-            results.append(f"📄 {item.name} ({size}) — {item.parent}")
-            if len(results) >= max_results:
-                break
 
         if not results:
             query = name or extension or "files"

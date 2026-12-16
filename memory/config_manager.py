@@ -166,6 +166,13 @@ def save_voice(voice_name: str) -> None:
     _write_config(data)
 
 
+def get_file_roots() -> list:
+    """PAK ABU: folders or drives the file tool may use besides the home
+    folder (e.g. ["D:\\"]). Only strings are returned."""
+    roots = load_api_keys().get("file_roots", [])
+    return [r for r in roots if isinstance(r, str) and r.strip()] if isinstance(roots, list) else []
+
+
 def get_gestures_enabled() -> bool:
     """PAK ABU: hand gestures through the webcam (off unless switched on)."""
     return bool(load_api_keys().get("gestures_enabled", False))
