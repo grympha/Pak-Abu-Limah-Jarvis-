@@ -69,6 +69,42 @@ from core import tls as _tls
 _tls.install()
 
 
+def _should_idle(err: str, mic_open: bool) -> bool:
+    """PAK ABU: Gemini closed an idle session and there is no mic to talk
+    into - reconnecting now would only be closed again (and spend quota)."""
+    return (not mic_open) and "inactivity" in (err or "").lower()
+
+
+async def _idle_until(mic_ready, woke: "asyncio.Event", poll: float = 5.0) -> str:
+    """Wait, connected to nothing, until a mic opens ('mic') or the user
+    types something ('typed')."""
+    while True:
+        if woke.is_set():
+            woke.clear()
+            return "typed"
+        try:
+            if mic_ready():
+                return "mic"
+        except Exception:
+            pass
+        try:
+            await asyncio.wait_for(woke.wait(), poll)
+        except asyncio.TimeoutError:
+            pass
+
+
+def _mic_ready() -> bool:
+    """Can some microphone be opened right now? (Opened and closed at once.)"""
+    for dev in (audio_devices.resolve(get_input_device(), "input"), None):
+        try:
+            s = sd.InputStream(samplerate=16000, channels=1, dtype="int16", device=dev)
+            s.close()
+            return True
+        except Exception:
+            continue
+    return False
+
+
 async def _mic_until_open(open_fn, dev, note, wait: float = 5.0):
     """PAK ABU: open the chosen mic, else the default, else WAIT for one.
 
@@ -1270,6 +1306,12 @@ class JarvisLive:
                 getattr(self._dashboard, "_bind_error", "") or "")
 
     def _on_text_command(self, text: str):
+        if self._loop and not self.session:
+            # PAK ABU: resting with no mic (or between reconnects): wake the
+            # connection and send this once it is up, instead of dropping it.
+            self._loop.call_soon_threadsafe(self._idle_wake_event().set)
+            asyncio.run_coroutine_threadsafe(self._send_when_ready(text), self._loop)
+            return
         if not self._loop or not self.session:
             return
         # Respect wake-word sleep: a typed command must not be answered while
@@ -1285,6 +1327,20 @@ class JarvisLive:
             ),
             self._loop
         )
+
+    def _idle_wake_event(self) -> "asyncio.Event":
+        ev = getattr(self, "_idle_wake", None)
+        if ev is None:
+            ev = self._idle_wake = asyncio.Event()
+        return ev
+
+    async def _send_when_ready(self, text: str) -> None:
+        for _ in range(600):                       # up to a minute
+            if self.session:
+                self._on_text_command(text)
+                return
+            await asyncio.sleep(0.1)
+        self.ui.write_log("ERR: Could not reconnect to send that — please try again.")
 
     def _tail_active(self) -> bool:
         """True while the speakers may still be finishing our last sentence."""
@@ -1949,6 +2005,7 @@ class JarvisLive:
             _mic_stream = await _mic_until_open(
                 _open_mic, _mic_dev, lambda t: self.ui.write_log(f"SYS: {t}"))
 
+            self._mic_open = True
             with _mic_stream:
                 print("[JARVIS] 🎤 Mic stream open")
                 while True:
@@ -3067,8 +3124,11 @@ class JarvisLive:
                     )
                 else:
                     self._conn_backoff = 3
+                if _should_idle(err_str, getattr(self, "_mic_open", False)):
+                    self._idle_next = True
             finally:
                 self.session = None
+                self._mic_open = False
                 # Only save if there was a real conversation (≥3 turns)
                 if len(self._session_log) >= 3:
                     self._keep_task(asyncio.create_task(self._save_session_summary()))
@@ -3078,6 +3138,17 @@ class JarvisLive:
 
             if self._dashboard:
                 await self._dashboard.broadcast({"type": "status", "state": "sleeping"})
+
+            if getattr(self, "_idle_next", False):
+                # PAK ABU: no mic and Gemini closed the idle session. Rest
+                # until a mic appears or the user types - no reconnect loop.
+                self._idle_next = False
+                print("[JARVIS] 💤 No mic and idle — waiting for a mic or typed text")
+                self.ui.write_log("SYS: Resting — no microphone. Plug one in or type, "
+                                  "and I'll reconnect.")
+                why = await _idle_until(_mic_ready, self._idle_wake_event())
+                print(f"[JARVIS] Waking ({why})")
+                continue
 
             delay = getattr(self, "_conn_backoff", 3)
             print(f"[JARVIS] Reconnecting in {delay}s...")

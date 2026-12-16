@@ -46,5 +46,23 @@ except Exception as e:
     check("waits_for_a_mic", False, e)
 check("says_no_mic_once", len([x for x in notes if "microphone" in x.lower()]) == 1, notes)
 
+# ── Gemini closing an idle session while there is no mic: wait, don't loop ──
+idle = "1008 None. Session closed due to client inactivity."
+check("idle_without_mic_waits", main._should_idle(idle, mic_open=False))
+check("idle_with_mic_reconnects", not main._should_idle(idle, mic_open=True))
+check("other_errors_reconnect", not main._should_idle("1011 internal error", mic_open=False))
+
+async def scenario(ready_after, type_after):
+    woke = asyncio.Event()
+    n = {"i": 0}
+    def mic_ready():
+        n["i"] += 1
+        return ready_after is not None and n["i"] >= ready_after
+    if type_after is not None:
+        asyncio.get_running_loop().call_later(type_after, woke.set)
+    return await asyncio.wait_for(main._idle_until(mic_ready, woke, poll=0.01), 5)
+check("idle_ends_when_mic_appears", asyncio.run(scenario(5, None)) == "mic")
+check("idle_ends_when_user_types", asyncio.run(scenario(None, 0.1)) == "typed")
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.stdout.flush(); os._exit(1 if fails else 0)
