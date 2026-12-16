@@ -1,7 +1,8 @@
 """gui/tray.py - PAK ABU: minimise to the system tray.
 
-Minimising the window hides it to the tray instead of the taskbar; the
-assistant keeps listening. Click the tray icon to bring the window back.
+Minimising the window, or its close button (X / Alt+F4), hides it to the
+tray instead of quitting; the assistant keeps listening. Quit is in the
+tray menu (and "shut down" by voice still exits on its own path). Click the tray icon to bring the window back.
 Right-click: Show, Mute / Unmute, Quit.
 
 Qt thread only (built by ui.JarvisUI right after the window). Without a
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QObject, Qt, QTimer
 from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
-from PyQt6.QtWidgets import QMenu, QSystemTrayIcon
+from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from gui.theme import C
 
@@ -46,6 +47,7 @@ class Tray(QObject):
         super().__init__(win)
         self.win = win
         self._told = False
+        self._quitting = False
         self.icon = QSystemTrayIcon(_icon(win), win)
         self.menu = QMenu()
         self.act_show = QAction("Show", self.menu)
@@ -68,6 +70,15 @@ class Tray(QObject):
 
     # ── window -> tray ───────────────────────────────────────────────────────
     def eventFilter(self, obj, ev):
+        if (obj is self.win and ev.type() == QEvent.Type.Close
+                and not self._quitting and self.available()):
+            app = QApplication.instance()
+            if not (app and app.isSavingSession()):   # Windows logging off: let it close
+                ev.ignore()
+                self.icon.show()
+                self.win.hide()
+                self._note()
+                return True
         if (obj is self.win and ev.type() == QEvent.Type.WindowStateChange
                 and self.win.windowState() & Qt.WindowState.WindowMinimized
                 and self.available()):
@@ -80,6 +91,9 @@ class Tray(QObject):
             return
         self.icon.show()
         self.win.hide()
+        self._note()
+
+    def _note(self) -> None:
         if not self._told:
             self._told = True
             self.icon.showMessage(self._name(), "Still here in the tray - click the icon to open.",
@@ -103,8 +117,12 @@ class Tray(QObject):
         self._refresh()
 
     def _quit(self) -> None:
+        self._quitting = True
         self.icon.hide()
         self.win.close()
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()          # a hidden window closing does not end the loop by itself
 
     def _name(self) -> str:
         return getattr(self.win, "_assistant_name", "") or "Assistant"

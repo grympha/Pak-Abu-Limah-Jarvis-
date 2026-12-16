@@ -62,10 +62,24 @@ check("no_tray_plain_minimise", win.isVisible() or bool(win.windowState() & Qt.W
 T.Tray.available = staticmethod(lambda: True)
 win.showNormal(); pump()
 
-closed = []
-win.close = lambda: closed.append(1) or True
-tr.act_quit.trigger(); pump()
-check("quit_closes_window", closed == [1], closed)
+# ✕ (close) hides to the tray too, and the app keeps running
+from PyQt6.QtGui import QCloseEvent
+ev = QCloseEvent()
+app.sendEvent(win, ev); pump(20)
+check("close_hides_to_tray", not ev.isAccepted() and not win.isVisible(), (ev.isAccepted(), win.isVisible()))
+tr.restore(); pump()
+check("restored_after_close", win.isVisible())
+
+T.Tray.available = staticmethod(lambda: False)
+ev = QCloseEvent(); app.sendEvent(win, ev); pump()
+check("no_tray_close_really_closes", ev.isAccepted())
+T.Tray.available = staticmethod(lambda: True)
+win.show(); pump()
+
+quits = []
+app.quit = lambda: quits.append(1)
+tr.act_quit.trigger(); pump(20)
+check("quit_really_quits", quits == [1] and not win.isVisible(), (quits, win.isVisible()))
 
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.stdout.flush(); os._exit(1 if fails else 0)
