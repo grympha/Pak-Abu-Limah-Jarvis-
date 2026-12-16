@@ -120,7 +120,11 @@ if G.DEFAULT_MODEL.is_file():
     msgs = []
     w = G.Worker(on_gesture=lambda a: None, on_status=msgs.append)
     w.RETRY = 0.05
-    w.start(); time.sleep(3.0); w.stop(); w.join(5)
+    w.start()
+    end = time.monotonic() + 20                 # model load is slow on a busy PC
+    while time.monotonic() < end and not msgs:
+        time.sleep(0.1)
+    time.sleep(0.5); w.stop(); w.join(5)
     nocam = [m for m in msgs if "camera" in m.lower()]
     check("no_camera_said_once", len(nocam) == 1, msgs)
     check("not_on_without_camera", not any("gestures on" in m.lower() for m in msgs), msgs)
