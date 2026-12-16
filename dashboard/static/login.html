@@ -42,10 +42,10 @@
     #reconnecting { display: none; color: var(--teal); font-size: 13px; margin-top: 10px; letter-spacing: 1px; }
 
     .key-wrap { position: relative; margin: 24px 0 8px; }
-    .boxes { display: flex; gap: 8px; }
-    .boxes span { width: 42px; height: 54px; border: 1.5px solid var(--line); border-radius: 10px;
+    .boxes { display: flex; gap: 6px; }
+    .boxes span { width: 34px; height: 50px; border: 1.5px solid var(--line); border-radius: 10px;
                   background: #1b1009cc; display: flex; align-items: center; justify-content: center;
-                  font-size: 24px; font-weight: 600; color: var(--gold2); transition: border-color .15s, box-shadow .15s; }
+                  font-size: 22px; font-weight: 600; color: var(--gold2); transition: border-color .15s, box-shadow .15s; }
     .boxes span.on { border-color: var(--gold); box-shadow: 0 0 0 3px #e2b05a26; }
     /* the real input sits on top, invisible: typing, paste and the phone keyboard all work */
     .key-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px;
@@ -145,8 +145,8 @@
     <p class="hint" id="hint"></p>
     <p id="reconnecting"></p>
     <div class="key-wrap">
-      <div class="boxes" id="boxes"><span></span><span></span><span></span><span></span><span></span><span></span></div>
-      <input class="key-input" id="key" type="text" maxlength="6" inputmode="text"
+      <div class="boxes" id="boxes"></div>
+      <input class="key-input" id="key" type="text" maxlength="__KEYLEN__" inputmode="text"
              autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
              aria-label="Session key">
     </div>
@@ -156,14 +156,16 @@
   </div>
 
   <script>
+    const KEYLEN = parseInt('__KEYLEN__', 10) || 8;   // filled in by the server
+
     // ── words, EN / BM ────────────────────────────────────────────────────────
     const T = {
       en: { m: 'Good morning', a: 'Good afternoon', e: 'Good evening', n: 'Good night',
-            hint: 'On the PC, press <b>Remote Control</b><br>and type the 6-character key here.',
+            hint: 'On the PC, press <b>Remote Control</b><br>and type the ' + KEYLEN + '-character key here.',
             go: 'CONNECT', again: 'Reconnecting…', bad: 'Invalid or expired key',
             net: 'Connection error', safe: '🔒 Private, secure link', plain: 'Home network link · not encrypted' },
       bm: { m: 'Selamat pagi', a: 'Selamat petang', e: 'Selamat petang', n: 'Selamat malam',
-            hint: 'Di PC, tekan <b>Remote Control</b><br>dan taip kunci 6 aksara di sini.',
+            hint: 'Di PC, tekan <b>Remote Control</b><br>dan taip kunci ' + KEYLEN + ' aksara di sini.',
             go: 'MASUK', again: 'Menyambung semula…', bad: 'Kunci salah atau sudah tamat',
             net: 'Ralat sambungan', safe: '🔒 Pautan peribadi, selamat', plain: 'Pautan rangkaian rumah · tidak disulitkan' },
     };
@@ -211,12 +213,14 @@
     })();
 
     const inp = document.getElementById('key');
-    const boxes = document.querySelectorAll('#boxes span');
+    const boxWrap = document.getElementById('boxes');
+    for (let i = 0; i < KEYLEN; i++) boxWrap.appendChild(document.createElement('span'));
+    const boxes = boxWrap.querySelectorAll('span');
     function paint() {
       const v = inp.value;
       boxes.forEach((b, i) => {
         b.textContent = v[i] || '';
-        b.classList.toggle('on', i === Math.min(v.length, 5) && document.activeElement === inp);
+        b.classList.toggle('on', i === Math.min(v.length, KEYLEN - 1) && document.activeElement === inp);
       });
     }
     inp.focus();
@@ -224,7 +228,7 @@
     inp.addEventListener('input', () => {
       inp.value = inp.value.toUpperCase().replace(/[^A-Z2-9]/g, '');
       paint();
-      if (inp.value.length === 6) doLogin();
+      if (inp.value.length === KEYLEN) doLogin();
     });
     inp.addEventListener('focus', paint);
     inp.addEventListener('blur', paint);
@@ -233,7 +237,7 @@
 
     async function doLogin() {
       const key = inp.value.trim();
-      if (key.length < 6) { shake(); return; }
+      if (key.length < KEYLEN) { shake(); return; }
       let data;
       try {
         const r = await fetch('/login', {

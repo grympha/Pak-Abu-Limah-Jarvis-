@@ -63,7 +63,8 @@ def fill_page(html: str, name: str, emblem: str) -> str:
     import html as _h
     emblem = emblem if emblem in _EMBLEMS else "keris"
     return (html.replace("__NAME__", _h.escape(name or "Limah", quote=True))
-                .replace("__EMBLEM__", emblem))
+                .replace("__EMBLEM__", emblem)
+                .replace("__KEYLEN__", str(KEY_LEN)))
 
 
 def _page_fill(html: str) -> str:
@@ -102,6 +103,7 @@ def _get_gemini_key() -> str | None:
 
 _KEY_CHARS = [c for c in (string.ascii_uppercase + string.digits)
               if c not in ('O', 'I', 'L', '0', '1')]
+KEY_LEN = 8            # the phone login page takes its box count from this
 
 # ── AES-256-CBC ───────────────────────────────────────────────────────────────
 _AES_SALT = b'JARVIS-DASHBOARD-v1'
@@ -770,7 +772,7 @@ class DashboardServer:
     def new_key(self, expiry_secs: int = 600) -> str:
         now = time.time()
         self._pending_keys = {k: v for k, v in self._pending_keys.items() if v > now}
-        key = ''.join(secrets.choice(_KEY_CHARS) for _ in range(8))
+        key = ''.join(secrets.choice(_KEY_CHARS) for _ in range(KEY_LEN))
         self._pending_keys[key] = now + expiry_secs
         return key
 

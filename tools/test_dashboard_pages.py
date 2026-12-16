@@ -47,5 +47,14 @@ check("name_escaped", "<script>x</script>\"" not in evil and "&lt;script&gt;" in
 check("bad_emblem_is_keris", 'data-emblem="keris"' in fill_page(login, "A", "face"))
 check("login_filled_too", "__NAME__" not in fill_page(login, "Limah", "keris"))
 
+# 4. the phone takes exactly as many characters as the PC key has
+from dashboard.server import DashboardServer, KEY_LEN
+real = DashboardServer().new_key()
+page = fill_page(login, "Limah", "keris")
+check("key_len_matches_pc", len(real) == KEY_LEN, (real, KEY_LEN))
+check("login_maxlength_is_key_len", f'maxlength="{KEY_LEN}"' in page, re.findall(r'maxlength="\d+"', page))
+check("login_no_hardcoded_6", "length < 6" not in login and "length === 6" not in login and "6-character" not in login)
+check("keylen_filled", "__KEYLEN__" not in page)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)
