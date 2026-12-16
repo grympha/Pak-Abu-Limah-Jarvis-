@@ -52,6 +52,16 @@ check("idle_without_mic_waits", main._should_idle(idle, mic_open=False))
 check("idle_with_mic_reconnects", not main._should_idle(idle, mic_open=True))
 check("other_errors_reconnect", not main._should_idle("1011 internal error", mic_open=False))
 
+# The live loop sees the inactivity close wrapped in a TaskGroup's exception
+# group, whose own text is only "unhandled errors in a TaskGroup" - it went on
+# reconnecting every ten minutes with no mic (14 times in one evening).
+_inner = Exception("1008 None. Session closed due to client inactivity.")
+_group = BaseExceptionGroup("unhandled errors in a TaskGroup", [ValueError("x"), _inner])
+_text = main._err_text(_group)
+check("group_error_text_has_inner", "inactivity" in _text, _text)
+check("group_idles_without_mic", main._should_idle(_text, mic_open=False))
+check("plain_error_text_unchanged", main._err_text(ValueError("boom")) == "boom")
+
 async def scenario(ready_after, type_after):
     woke = asyncio.Event()
     n = {"i": 0}

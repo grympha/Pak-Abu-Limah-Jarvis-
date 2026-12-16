@@ -69,6 +69,17 @@ from core import tls as _tls
 _tls.install()
 
 
+def _err_text(exc: BaseException) -> str:
+    """PAK ABU: an error's text with every error inside a group joined on.
+
+    A TaskGroup reports a server close as "unhandled errors in a TaskGroup";
+    the reason ("client inactivity", "API key not valid") is only inside."""
+    parts = [str(exc)]
+    if isinstance(exc, BaseExceptionGroup):
+        parts += [_err_text(e) for e in exc.exceptions]
+    return " | ".join(p for p in parts if p)
+
+
 def _should_idle(err: str, mic_open: bool) -> bool:
     """PAK ABU: Gemini closed an idle session and there is no mic to talk
     into - reconnecting now would only be closed again (and spend quota)."""
@@ -3070,7 +3081,7 @@ class JarvisLive:
                     self._conn_backoff = 0
                     continue
 
-                err_str = str(e)
+                err_str = _err_text(e)
                 print(f"[JARVIS] Error ({type(e).__name__}): {e}")
                 traceback.print_exc()
 

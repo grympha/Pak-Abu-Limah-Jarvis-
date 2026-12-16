@@ -116,21 +116,26 @@ def _is_valid_youtube_url(url: str) -> bool:
     return bool(re.search(r"(youtube\.com|youtu\.be)", url or ""))
 
 
-def _ask_for_url(prompt_text: str = "YouTube video URL:") -> str | None:
-    try:
-        import tkinter as tk
-        from tkinter import simpledialog
+def _resolve_url(parameters: dict) -> str | None:
+    """PAK ABU: the link the user gave, else the first video for their search.
 
-        root = tk._default_root
-        if root is None:
-            root = tk.Tk()
-            root.withdraw()
+    This used to open a Tk input box from the tool's worker thread. Tk needs
+    the main thread, so the box never showed and the tool waited for ever -
+    and summarize asked for it even when a link had been given."""
+    url = str(parameters.get("url") or "").strip()
+    if url:
+        return url
+    query = str(parameters.get("query") or "").strip()
+    if query:
+        try:
+            return _scrape_first_video_url(query)
+        except Exception as e:
+            print(f"[YouTube] search for a video failed: {e}")
+    return None
 
-        url = simpledialog.askstring("J.A.R.V.I.S", prompt_text, parent=root)
-        return url.strip() if url else None
-    except Exception as e:
-        print(f"[YouTube] ⚠️ URL dialog failed: {e}")
-        return None
+
+_NO_LINK = ("Tell me which video: paste the YouTube link in the chat, "
+            "or say what to search for.")
 
 
 def _get_transcript(video_id: str) -> str | None:
@@ -312,9 +317,9 @@ def _handle_summarize(parameters: dict, player, speak) -> str:
     if not _TRANSCRIPT_OK:
         return "youtube-transcript-api is not installed. Run: pip install youtube-transcript-api"
 
-    url = _ask_for_url("Please paste the YouTube video URL:")
+    url = _resolve_url(parameters)
     if not url:
-        return "No URL provided, sir. Summary cancelled."
+        return _NO_LINK
     if not _is_valid_youtube_url(url):
         return "That doesn't appear to be a valid YouTube URL, sir."
 
@@ -350,10 +355,10 @@ def _handle_summarize(parameters: dict, player, speak) -> str:
 
 
 def _handle_get_info(parameters: dict, player, speak) -> str:
-    url = parameters.get("url", "").strip()
+    url = _resolve_url(parameters)
     if not url:
-        url = _ask_for_url("Please paste the YouTube video URL:")
-    if not url or not _is_valid_youtube_url(url):
+        return _NO_LINK
+    if not _is_valid_youtube_url(url):
         return "Please provide a valid YouTube URL, sir."
 
     video_id = _extract_video_id(url)
@@ -381,7 +386,7 @@ def _handle_get_info(parameters: dict, player, speak) -> str:
 
 
 def _handle_trending(parameters: dict, player, speak) -> str:
-    region = parameters.get("region", "TR").upper()
+    region = (parameters.get("region") or "MY").upper()
 
     if player:
         player.write_log(f"[YouTube] Trending: {region}")
@@ -454,7 +459,7 @@ TOOL = {
             },
             "query": {
                 "type": "STRING",
-                "description": "Search query for play action"
+                "description": "What to search for: play; or, with no url, which video to summarize or get_info"
             },
             "save": {
                 "type": "BOOLEAN",
@@ -462,11 +467,11 @@ TOOL = {
             },
             "region": {
                 "type": "STRING",
-                "description": "Country code for trending e.g. TR, US"
+                "description": "Country code for trending e.g. MY, US"
             },
             "url": {
                 "type": "STRING",
-                "description": "Video URL for get_info action"
+                "description": "YouTube link for summarize or get_info (if the user gave one)"
             }
         },
         "required": []
