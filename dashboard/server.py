@@ -1080,7 +1080,6 @@ class DashboardServer:
             asyncio.create_task(self.broadcast(
                 {"type": "sys", "text": "Phone microphone live."}
             ))
-            speaker = asyncio.create_task(self.phone_voice.serve(websocket))
             try:
                 while True:
                     data = await websocket.receive_bytes()
@@ -1093,10 +1092,29 @@ class DashboardServer:
             except WebSocketDisconnect:
                 pass
             finally:
-                speaker.cancel()
                 asyncio.create_task(self.broadcast(
                     {"type": "sys", "text": "Phone microphone stopped."}
                 ))
+
+        # PAK ABU: Limah's voice, down to the phone. Its own socket, so she is
+        # heard for typed messages and quick asks too, not only while the mic
+        # is open - and only once, whatever else the phone has open.
+        @app.websocket("/ws/phone-speaker")
+        async def phone_speaker_ws(websocket: WebSocket, token: str = ""):
+            await websocket.accept()
+            if not _valid(token.strip()):
+                await websocket.close(code=4001)
+                return
+            speaker = asyncio.create_task(self.phone_voice.serve(websocket))
+            try:
+                while True:                    # nothing comes up; this notices the hang-up
+                    msg = await websocket.receive()
+                    if msg.get("type") == "websocket.disconnect":
+                        break
+            except Exception:
+                pass
+            finally:
+                speaker.cancel()
 
         # ── File sharing ──────────────────────────────────────────────────────
 

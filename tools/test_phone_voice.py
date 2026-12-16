@@ -91,7 +91,36 @@ app = (ROOT / "dashboard/static/app.html").read_text(encoding="utf-8")
 check("page_plays_audio", "function _playReply" in app and "'flush'" in app)
 check("page_holds_mic_while_speaking", "_speakingUntil" in app)
 srv = (ROOT / "dashboard/server.py").read_text(encoding="utf-8")
-check("server_uses_phone_voice", "self.phone_voice.serve(" in srv)
+
+
+# her voice has its own socket, so it plays for typed messages too, and once
+import time as _t, threading as _th, warnings as _w; _w.filterwarnings("ignore")
+from fastapi.testclient import TestClient
+from dashboard.server import DashboardServer
+_d = DashboardServer(); _c = TestClient(_d.app)
+_tok = _c.post("/login", json={"pin": _d.new_key()}).json()["token"]
+try:
+    with _c.websocket_connect(f"/ws/phone-speaker?token={_tok}") as spk:
+        _t.sleep(0.3)
+        check("speaker_registers", _d.phone_voice.active)
+        _th.Thread(target=_d.phone_voice.push, args=(b"\x01\x02" * 50,)).start()
+        check("speaker_gets_voice_without_mic", spk.receive_bytes() == b"\x01\x02" * 50)
+        with _c.websocket_connect(f"/ws/phone-audio?token={_tok}") as mic:
+            _t.sleep(0.3)
+            check("mic_does_not_double_the_voice", len(_d.phone_voice._queues) == 1, len(_d.phone_voice._queues))
+            mic.send_bytes(b"\x00" * 64); _t.sleep(0.2)
+            check("mic_still_goes_up", _d._phone_audio_queue.qsize() >= 1)
+except Exception as e:
+    check("speaker_socket_exists", False, e)
+try:
+    with _c.websocket_connect("/ws/phone-speaker?token=nope") as bad:
+        bad.receive_bytes()
+    check("speaker_refuses_bad_login", False)
+except Exception:
+    check("speaker_refuses_bad_login", True)
+app = (ROOT / "dashboard/static/app.html").read_text(encoding="utf-8")
+check("page_opens_speaker", "/ws/phone-speaker" in app and "function _speaker" in app)
+check("page_has_mute", 'id="spk-btn"' in app and "pakabu_voice" in app)
 
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)

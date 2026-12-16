@@ -39,6 +39,9 @@
     .enc-badge { display: none; font-weight: 600; }
     .enc-badge.on  { display: block; color: var(--teal); }
     .enc-badge.off { display: block; color: var(--red); }
+    .spk { background: none; border: 1px solid var(--golddim); border-radius: 6px; color: var(--gold2);
+           font-size: 13px; line-height: 1; padding: 3px 7px; cursor: pointer; }
+    .spk.off { color: var(--dim); opacity: .7; }
     .lang { display: flex; border: 1px solid var(--golddim); border-radius: 6px; overflow: hidden; }
     .lang button { background: none; border: none; font: inherit; padding: 3px 8px; color: var(--dim); }
     .lang button.on { background: var(--gold); color: #2a1806; }
@@ -145,6 +148,7 @@
     <button class="btn-wake" id="wake" onclick="doWake()">WAKE</button>
     <div class="spacer"></div>
     <div class="enc-badge" id="enc">AES-GCM</div>
+    <button class="spk" id="spk-btn" onclick="toggleVoice()" aria-label="Voice on the phone">🔊</button>
     <div class="lang" id="lang"><button data-l="en">EN</button><button data-l="bm">BM</button></div>
   </header>
   <main id="feed"></main>
@@ -472,6 +476,7 @@
       const inp = document.getElementById('inp');
       const txt = inp.value.trim();
       if (!txt) return;
+      _speaker();
       inp.value = '';
       append('user', txt);
       const enc  = await _encrypt(txt);
@@ -582,6 +587,58 @@
       return !!_outCtx && _speakingUntil > 0 && _outCtx.currentTime < _speakingUntil + _ECHO_TAIL;
     }
 
+    // Her voice comes down /ws/phone-speaker, open whenever the page is: so she
+    // is heard for typed messages and quick asks as well as for the mic. A
+    // phone plays sound only after a tap, so it opens on the first tap and
+    // reconnects by itself. 🔊 / 🔇 turns it off (remembered on this phone).
+    let _voiceOn = localStorage.getItem('pakabu_voice') !== 'off';
+    let _spk = null, _spkRetry = 0, _spkTimer = null;
+
+    function _speaker() {
+      if (!_voiceOn) return;
+      _replyCtx();
+      clearTimeout(_spkTimer); _spkTimer = null;
+      if (_spk && _spk.readyState <= 1) return;
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      const s = new WebSocket(`${proto}://${location.host}/ws/phone-speaker?token=${encodeURIComponent(_authToken)}`);
+      s.binaryType = 'arraybuffer';
+      _spk = s;
+      s.onopen = () => { _spkRetry = 0; };
+      s.onmessage = (e) => {
+        if (typeof e.data === 'string') {
+          try { if (JSON.parse(e.data).type === 'flush') _stopReply(); } catch (_) {}
+        } else {
+          _playReply(e.data);
+        }
+      };
+      s.onclose = (e) => {
+        if (_spk !== s || !_voiceOn || e.code === 4001) return;   // 4001: the main socket signs in again
+        _spkTimer = setTimeout(_speaker, Math.min(15000, 1000 * Math.pow(2, _spkRetry++)));
+      };
+    }
+
+    function _paintVoice() {
+      const b = document.getElementById('spk-btn');
+      b.textContent = _voiceOn ? '🔊' : '🔇';
+      b.classList.toggle('off', !_voiceOn);
+    }
+
+    function toggleVoice() {
+      _voiceOn = !_voiceOn;
+      localStorage.setItem('pakabu_voice', _voiceOn ? 'on' : 'off');
+      if (_voiceOn) { _speaker(); toast('🔊 Voice on'); }
+      else {
+        _stopReply();
+        if (_spk) { const s = _spk; _spk = null; try { s.close(); } catch (_) {} }
+        toast('🔇 Text only');
+      }
+      _paintVoice();
+    }
+    _paintVoice();
+    // the first tap anywhere unlocks sound on a phone
+    document.addEventListener('pointerdown', () => _speaker(), { once: true, capture: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) _speaker(); });
+
     function _micIdle() {
       micBtn.title     = T[L].tap;
       micBtn.classList.remove('recording');
@@ -656,20 +713,13 @@
       try { ctx = new AudioContext({ sampleRate: 16000 }); }
       catch (_) { ctx = new AudioContext(); }
       if (ctx.state === 'suspended') await ctx.resume();
-      _replyCtx();               // made inside the tap, so the phone lets it play
+      _speaker();                // her voice: its own socket (see _speaker)
 
       const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
       const ws = new WebSocket(
         `${wsProto}://${location.host}/ws/phone-audio?token=${encodeURIComponent(_authToken)}`
       );
       ws.binaryType = 'arraybuffer';
-      ws.onmessage = (e) => {
-        if (typeof e.data === 'string') {
-          try { if (JSON.parse(e.data).type === 'flush') _stopReply(); } catch (_) {}
-        } else {
-          _playReply(e.data);
-        }
-      };
 
       ws.onopen = async () => {
         const rate = ctx.sampleRate;
@@ -727,7 +777,6 @@
     _connect();
 
     function _stopVoice() {
-      _stopReply();
       if (_audioNd)  { try { _audioNd.disconnect(); }  catch (_) {}; _audioNd  = null; }
       if (_audioCtx) { try { _audioCtx.close(); }      catch (_) {}; _audioCtx = null; }
       if (_micStm)   { _micStm.getTracks().forEach(t => t.stop()); _micStm = null; }
