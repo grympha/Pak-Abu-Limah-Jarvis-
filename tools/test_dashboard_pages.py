@@ -1,0 +1,51 @@
+"""Phone pages in the Pak Abu style (dashboard/static/*.html).
+
+    python tools/test_dashboard_pages.py
+"""
+import os, re, sys
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT)); os.chdir(ROOT)
+
+fails = 0
+def check(name, ok, info=""):
+    global fails
+    print(("  PASS  " if ok else "  FAIL  ") + name + ("" if ok else f"   {info!r}"[:300]))
+    if not ok: fails += 1
+
+try:
+    from dashboard.server import fill_page
+except Exception as e:
+    check("fill_page_exists", False, e); print(f"\n{fails} FAILED"); sys.exit(1)
+
+login = (ROOT / "dashboard/static/login.html").read_text(encoding="utf-8")
+app   = (ROOT / "dashboard/static/app.html").read_text(encoding="utf-8")
+
+# 1. every element the page scripts reach for is still there
+for page, html, ids in (
+        ("login", login, ["card", "key", "err", "reconnecting"]),
+        ("app", app, ["toast", "pill", "st", "enc", "feed", "inp", "file-inp", "mic-btn", "wake"])):
+    missing = [i for i in ids if f'id="{i}"' not in html]
+    check(f"{page}_ids_kept", not missing, missing)
+for fn in ("doLogin", "shake"):
+    check(f"login_has_{fn}", f"function {fn}" in login)
+for fn in ("doSend", "doWake", "doMic", "_stopVoice", "_encrypt", "_uploadFile", "_onFileReceived"):
+    check(f"app_has_{fn}", f"function {fn}" in app)
+
+# 2. the old look is gone
+for page, html in (("login", login), ("app", app)):
+    check(f"{page}_no_jarvis_logo", "<em>J</em>ARVIS" not in html)
+    check(f"{page}_no_indigo", "#6366f1" not in html.lower())
+check("login_no_flags_tip", "chrome://flags" not in login)
+
+# 3. name and emblem filled in, safely
+out = fill_page(app, "Limah", "pendekar")
+check("name_filled", "__NAME__" not in out and "Limah" in out)
+check("emblem_filled", "__EMBLEM__" not in out and 'data-emblem="pendekar"' in out)
+evil = fill_page(login, '<script>x</script>"', "keris")
+check("name_escaped", "<script>x</script>\"" not in evil and "&lt;script&gt;" in evil)
+check("bad_emblem_is_keris", 'data-emblem="keris"' in fill_page(login, "A", "face"))
+check("login_filled_too", "__NAME__" not in fill_page(login, "Limah", "keris"))
+
+print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
+sys.exit(1 if fails else 0)

@@ -52,6 +52,26 @@ STATIC_DIR  = Path(__file__).parent / "static"
 # directly, so it never takes the hop.
 PORT        = 8000      # HTTP, redirects to SECURE_PORT
 SECURE_PORT = 8001      # HTTPS, the dashboard itself
+
+
+# PAK ABU: the phone pages carry the assistant's name and the centre emblem
+# (keris / pendekar) chosen in Rupa, so they match the desktop window.
+_EMBLEMS = ("keris", "pendekar")
+
+
+def fill_page(html: str, name: str, emblem: str) -> str:
+    import html as _h
+    emblem = emblem if emblem in _EMBLEMS else "keris"
+    return (html.replace("__NAME__", _h.escape(name or "Limah", quote=True))
+                .replace("__EMBLEM__", emblem))
+
+
+def _page_fill(html: str) -> str:
+    try:
+        from memory.config_manager import get_assistant_name, get_hud_style
+        return fill_page(html, get_assistant_name(), get_hud_style())
+    except Exception:
+        return fill_page(html, "Limah", "keris")
 MAX_UPLOAD_MB = 500
 
 
@@ -871,14 +891,14 @@ class DashboardServer:
 
         @app.get("/login", response_class=HTMLResponse)
         async def login_page():
-            return HTMLResponse(self._login_html)
+            return HTMLResponse(_page_fill(self._login_html))
 
         @app.get("/", response_class=HTMLResponse)
         async def index():
             # Auth is handled client-side via sessionStorage bearer token.
             # Server-side header auth can't work here because browser navigations
             # don't send custom headers (location.href doesn't carry Authorization).
-            html = (self._app_html
+            html = (_page_fill(self._app_html)
                     .replace("__IP__", self._ip)
                     .replace("__PORT__", str(PORT)))
             return HTMLResponse(html)

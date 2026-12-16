@@ -2,156 +2,173 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pak Abu Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#160d07">
+  <title>__NAME__ · Pak Abu</title>
   <style>
+    /* PAK ABU: Rumah Kayu - dark teak, gold trim, teal gem, like the desktop window */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg:      #07090f;
-      --surface: rgba(255,255,255,0.04);
-      --border:  rgba(255,255,255,0.07);
-      --accent:  #6366f1;
-      --adim:    rgba(99,102,241,0.14);
-      --text:    #dde3ed;
-      --muted:   #5e6a7e;
-      --green:   #22c55e;
-      --gdim:    rgba(34,197,94,0.14);
+      --bg:#160d07; --line:#5a3b1c; --line2:#3c2812; --gold:#e2b05a; --gold2:#f6d58c; --golddim:#8a6630;
+      --teal:#3fc7b0; --cream:#f3e3c3; --dim:#a8916b; --red:#e0606a; --green:#3fc7b0;
+      --f:'Bahnschrift','Segoe UI','SF Pro Display','Helvetica Neue','Noto Sans',sans-serif;
     }
     html, body {
-      height: 100%; background: var(--bg); color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      height: 100%; color: var(--cream); font-family: var(--f);
+      background:
+        radial-gradient(ellipse at 50% 70%, #3b260f 0%, transparent 55%),
+        repeating-linear-gradient(90deg, #1a0f08 0 3px, #1d1209 3px 7px, #180e07 7px 12px),
+        var(--bg);
       display: flex; flex-direction: column; overflow: hidden;
     }
+    body > * { width: 100%; max-width: 640px; margin-left: auto; margin-right: auto; }
 
-    /* ── HEADER ── */
-    header {
-      flex-shrink: 0; display: flex; align-items: center; gap: 10px;
-      padding: 12px 16px; border-bottom: 1px solid var(--border);
-      background: rgba(7,9,15,0.95);
-    }
-    .logo { font-size: 15px; font-weight: 700; letter-spacing: 6px; }
-    .logo em { color: var(--accent); font-style: normal; }
-    .pill {
-      display: flex; align-items: center; gap: 6px; padding: 4px 11px;
-      border-radius: 99px; background: var(--surface); border: 1px solid var(--border);
-      font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
-      color: var(--muted); transition: all 0.3s;
-    }
-    .pill.on { background: var(--gdim); border-color: rgba(34,197,94,0.3); color: var(--green); }
-    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transition: background 0.3s; }
-    .pill.on .dot { background: var(--green); animation: blink 2s infinite; }
-    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    /* ── ROOF + STATUS ── */
+    .roof { position: relative; height: 74px; flex: none; }
+    .roof svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .brand { position: absolute; left: 0; right: 0; top: 4px; text-align: center; }
+    .brand b { font-weight: 600; letter-spacing: 9px; font-size: 22px; color: var(--gold2); text-transform: uppercase; }
+    .brand small { display: block; font-size: 9px; letter-spacing: 4px; color: var(--dim); margin-top: 2px; }
+    header { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px 2px; font-size: 11px; letter-spacing: 1px; }
+    .pill { display: flex; align-items: center; gap: 6px; color: var(--dim); text-transform: uppercase; font-weight: 600; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--golddim); }
+    .pill.on { color: var(--teal); }
+    .pill.on .dot { background: var(--teal); box-shadow: 0 0 8px var(--teal); animation: blink 2s infinite; }
+    @keyframes blink { 50% { opacity: .4; } }
     .spacer { flex: 1; }
-    .enc-badge {
-      font-size: 9px; font-weight: 700; letter-spacing: 1.5px; padding: 3px 8px;
-      border-radius: 4px; display: none;
-    }
-    .enc-badge.on  { display: block; background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.25); color: var(--green); }
-    .enc-badge.off { display: block; background: rgba(255,100,100,0.08); border: 1px solid rgba(255,100,100,0.2); color: #f87171; }
-    .url { font-size: 10px; font-family: monospace; color: var(--muted); padding: 4px 9px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+    .enc-badge { display: none; font-weight: 600; }
+    .enc-badge.on  { display: block; color: var(--teal); }
+    .enc-badge.off { display: block; color: var(--red); }
+    .lang { display: flex; border: 1px solid var(--golddim); border-radius: 6px; overflow: hidden; }
+    .lang button { background: none; border: none; font: inherit; padding: 3px 8px; color: var(--dim); }
+    .lang button.on { background: var(--gold); color: #2a1806; }
 
     /* ── FEED ── */
-    main { flex: 1; overflow-y: auto; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 10px; }
+    main { flex: 1; overflow-y: auto; padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 10px;
+           -webkit-mask-image: linear-gradient(transparent, #000 18px); mask-image: linear-gradient(transparent, #000 18px); }
     main::-webkit-scrollbar { width: 3px; }
-    main::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-    .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.55; animation: pop 0.18s ease; }
-    @keyframes pop { from { opacity:0; transform:translateY(4px); } }
-    .msg-j   { align-self:flex-start; background:var(--adim);   border:1px solid rgba(99,102,241,0.18); border-bottom-left-radius:4px; }
-    .msg-u   { align-self:flex-end;   background:var(--surface); border:1px solid var(--border);        border-bottom-right-radius:4px; }
-    .msg-sys { align-self:center; font-size:11px; color:var(--muted); padding:2px 0; background:transparent; border:none; letter-spacing:0.3px; }
-    .lbl { font-size:9px; font-weight:700; letter-spacing:2px; text-transform:uppercase; opacity:0.45; margin-bottom:4px; }
-    .msg-j .lbl { color:var(--accent); }
-    .msg-u .lbl { color:var(--muted); text-align:right; }
+    main::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+    .msg { max-width: 84%; padding: 10px 13px; border-radius: 14px; font-size: 14px; line-height: 1.5;
+           white-space: pre-wrap; overflow-wrap: anywhere; animation: pop 0.18s ease; }
+    @keyframes pop { from { opacity: 0; transform: translateY(4px); } }
+    .msg-j   { align-self: flex-start; background: #1d120acc; border: 1px solid var(--line2); border-bottom-left-radius: 4px; }
+    .msg-u   { align-self: flex-end; background: #3a2410; border: 1px solid var(--line); border-bottom-right-radius: 4px; }
+    .msg-sys { align-self: center; font-size: 11px; color: var(--dim); padding: 2px 0; background: transparent; border: none; letter-spacing: .3px; text-align: center; }
+    .lbl { font-size: 10px; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 3px; }
+    .msg-j .lbl { color: var(--gold); }
+    .msg-u .lbl { display: none; }
 
     /* ── FILE CARD ── */
-    .msg-file {
-      align-self: flex-end;
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 14px; border-bottom-right-radius: 4px;
-      padding: 11px 14px; display: flex; align-items: center; gap: 12px;
-      max-width: 82%; animation: pop 0.18s ease;
-    }
+    .msg-file { align-self: flex-end; background: #1d120a; border: 1px solid var(--line); border-radius: 14px;
+                border-bottom-right-radius: 4px; padding: 11px 14px; display: flex; align-items: center; gap: 12px;
+                max-width: 84%; animation: pop 0.18s ease; }
     .fc-icon { font-size: 26px; flex-shrink: 0; }
     .fc-meta { flex: 1; min-width: 0; }
-    .fc-lbl  { font-size:9px; font-weight:700; letter-spacing:2px; text-transform:uppercase; opacity:0.45; color:var(--muted); margin-bottom:4px; }
+    .fc-lbl  { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
     .fc-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .fc-size { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    .fc-bar-wrap { height: 3px; background: var(--border); border-radius: 2px; margin-top: 7px; overflow: hidden; }
-    .fc-bar { height: 100%; width: 0%; background: var(--accent); border-radius: 2px; transition: width 0.12s linear; }
-    .fc-status { font-size: 10px; font-weight: 700; letter-spacing: 1px; flex-shrink: 0; color: var(--muted); }
-    .fc-status.done { color: var(--green); }
-    .fc-status.err  { color: #f87171; }
-    .fc-dl { display:block; margin-top:6px; font-size:11px; color:var(--accent); text-decoration:none; font-weight:600; }
-    .fc-dl:hover { opacity: 0.8; }
+    .fc-size { font-size: 11px; color: var(--dim); margin-top: 2px; }
+    .fc-bar-wrap { height: 3px; background: var(--line2); border-radius: 2px; margin-top: 7px; overflow: hidden; }
+    .fc-bar { height: 100%; width: 0%; background: var(--gold); border-radius: 2px; transition: width 0.12s linear; }
+    .fc-status { font-size: 10px; font-weight: 700; letter-spacing: 1px; flex-shrink: 0; color: var(--dim); }
+    .fc-status.done { color: var(--teal); }
+    .fc-status.err  { color: var(--red); }
+    .fc-dl { display: block; margin-top: 6px; font-size: 12px; color: var(--gold2); text-decoration: none; font-weight: 600; }
 
-    /* ── FOOTER ── */
-    footer { flex-shrink:0; padding:10px 14px; border-top:1px solid var(--border); background:rgba(7,9,15,0.95); display:flex; gap:8px; align-items:center; }
-    #inp { flex:1; padding:11px 14px; background:var(--surface); border:1.5px solid var(--border); border-radius:12px; color:var(--text); font-size:14px; outline:none; transition:border-color 0.15s; }
-    #inp:focus { border-color: var(--accent); }
-    #inp::placeholder { color: var(--muted); }
-    .btn { padding:11px 15px; border:none; border-radius:12px; font-size:11px; font-weight:700; letter-spacing:1.5px; cursor:pointer; transition:opacity 0.15s,transform 0.1s; }
-    .btn:active { transform: scale(0.96); }
-    .btn:hover  { opacity: 0.82; }
-    .btn-send { background: var(--accent); color: #fff; }
-    .btn-wake { background:var(--surface); border:1px solid var(--border); color:var(--muted); display:none; }
-    .btn-wake.show { display:block; color:var(--green); border-color:rgba(34,197,94,0.35); }
-    .btn-attach {
-      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
-      padding: 11px 13px; font-size: 16px; line-height: 1; border-radius: 12px;
-      cursor: pointer; transition: opacity 0.15s, transform 0.1s; display: flex;
-      align-items: center; justify-content: center; flex-shrink: 0;
-    }
-    .btn-attach:hover  { opacity: 0.82; border-color: var(--accent); color: var(--accent); }
-    .btn-attach:active { transform: scale(0.96); }
+    /* ── THE BIG MIC ── */
+    .stage { flex: none; display: flex; flex-direction: column; align-items: center; padding: 2px 0 8px; }
+    .state { font-size: 11px; letter-spacing: 6px; color: var(--dim); margin: 4px 0 18px; text-transform: uppercase; }
+    .state::before { content: "[ "; color: var(--golddim); } .state::after { content: " ]"; color: var(--golddim); }
+    .state.live { color: var(--teal); }
+    #mic-btn { position: relative; width: 104px; height: 104px; border-radius: 50%; border: none; background: none;
+               cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    #mic-btn .ring  { position: absolute; inset: -14px; border-radius: 50%; border: 1.5px dashed #3fc7b077; animation: spin 18s linear infinite; }
+    #mic-btn .ring2 { position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--gold); opacity: 0; }
+    #mic-btn .disc  { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+                      background: radial-gradient(circle at 38% 30%, #fff3c4, var(--gold) 45%, #9c6a26 100%);
+                      box-shadow: inset 0 -6px 14px #6b420f, 0 8px 26px #000a; transition: transform .1s; }
+    #mic-btn:active .disc { transform: scale(.96); }
+    #mic-btn.recording .ring2 { animation: pulse 1.6s ease-in-out infinite; }
+    #mic-btn.recording .ring  { border-color: var(--teal); animation-duration: 6s; }
+    #mic-btn.unsupported { opacity: .35; cursor: not-allowed; }
+    .ico { width: 34px; height: 34px; fill: #3a1f08; }
+    .wave { display: none; gap: 4px; align-items: center; height: 40px; }
+    .wave i { width: 5px; border-radius: 3px; background: #3a1f08; animation: w .9s ease-in-out infinite; }
+    .wave i:nth-child(1){height:12px}.wave i:nth-child(2){height:26px;animation-delay:.15s}
+    .wave i:nth-child(3){height:38px;animation-delay:.3s}.wave i:nth-child(4){height:24px;animation-delay:.45s}
+    .wave i:nth-child(5){height:14px;animation-delay:.6s}
+    #mic-btn.recording .wave { display: flex; } #mic-btn.recording .ico { display: none; }
+    @keyframes w { 50% { transform: scaleY(.4); } } @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes pulse { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(1.25); opacity: 0; } }
+    .hint { font-size: 11px; color: var(--dim); margin-top: 14px; }
+    @media (max-height: 640px) { #mic-btn { width: 80px; height: 80px; } .state { margin-bottom: 14px; } .hint { display: none; } }
+    @media (prefers-reduced-motion: reduce) { #mic-btn .ring, #mic-btn .ring2, .wave i { animation: none !important; } }
 
-    /* ── MIC BUTTON ── */
-    #mic-btn {
-      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
-      padding: 11px 13px; font-size: 16px; line-height: 1; border-radius: 12px;
-      cursor: pointer; transition: opacity 0.15s, transform 0.1s, background 0.2s, border-color 0.2s;
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-    }
-    #mic-btn:hover  { opacity: 0.82; border-color: var(--accent); color: var(--accent); }
-    #mic-btn:active { transform: scale(0.96); }
-    #mic-btn.recording {
-      background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.45); color: #ef4444;
-      animation: mic-pulse 1s ease-in-out infinite;
-    }
-    #mic-btn.unsupported { opacity: 0.3; cursor: not-allowed; }
-    @keyframes mic-pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.65;transform:scale(0.97)} }
+    /* ── QUICK ASKS + TYPE BAR ── */
+    .chips { flex: none; display: flex; gap: 8px; padding: 0 14px 8px; overflow-x: auto; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip { white-space: nowrap; border: 1px solid var(--line); border-radius: 20px; padding: 7px 12px; font: 12px var(--f);
+            color: var(--gold2); background: #1d120a; cursor: pointer; }
+    .chip:active { background: #3a2410; }
+    footer { flex: none; display: flex; gap: 6px; align-items: center; margin: 0 auto 12px; width: calc(100% - 24px);
+             max-width: 616px; padding: 5px 5px 5px 6px; border: 1px solid var(--line); border-radius: 26px; background: #1b1009;
+             margin-bottom: max(12px, env(safe-area-inset-bottom)); }
+    #inp { flex: 1; min-width: 0; background: none; border: none; color: var(--cream); font: 15px var(--f); outline: none; padding: 8px 4px; }
+    #inp::placeholder { color: #7d6a4c; }
+    .ib { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+          color: var(--gold); font-size: 18px; border: none; background: none; cursor: pointer; flex-shrink: 0; }
+    .btn-send { background: var(--gold); color: #2a1806; }
+    .btn-wake { display: none; border: 1px solid var(--teal); color: var(--teal); background: none; border-radius: 6px;
+                font: 600 10px var(--f); letter-spacing: 1.5px; padding: 3px 8px; cursor: pointer; }
+    .btn-wake.show { display: block; }
 
     /* ── TOAST ── */
-    #toast {
-      position:fixed; top:66px; left:50%; transform:translateX(-50%) translateY(-8px);
-      background:rgba(34,197,94,0.16); border:1px solid rgba(34,197,94,0.4);
-      color:var(--green); font-size:12px; font-weight:700; letter-spacing:1px;
-      padding:7px 18px; border-radius:99px;
-      opacity:0; transition:opacity 0.22s,transform 0.22s;
-      pointer-events:none; white-space:nowrap;
-    }
-    #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+    #toast { position: fixed; top: 84px; left: 50%; transform: translateX(-50%) translateY(-8px); width: auto;
+             background: #1d120a; border: 1px solid var(--gold); color: var(--gold2); font-size: 12px; letter-spacing: 1px;
+             padding: 7px 18px; border-radius: 99px; opacity: 0; transition: opacity .22s, transform .22s;
+             pointer-events: none; white-space: nowrap; z-index: 5; }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   </style>
 </head>
-<body>
+<body data-emblem="__EMBLEM__">
   <div id="toast"></div>
+  <div class="roof">
+    <svg viewBox="0 0 390 74" preserveAspectRatio="none">
+      <path d="M0 68 L195 52 L390 68" fill="none" stroke="#e2b05a" stroke-width="2"/>
+      <path d="M188 46 L195 53 L202 46" fill="none" stroke="#e2b05a" stroke-width="2"/>
+      <g stroke="#5a3b1c"><line x1="195" y1="53" x2="120" y2="68"/><line x1="195" y1="53" x2="270" y2="68"/></g>
+      <line x1="0" y1="71" x2="390" y2="71" stroke="#5a3b1c"/>
+    </svg>
+    <div class="brand"><b>__NAME__</b><small>PAK ABU · REMOTE</small></div>
+  </div>
   <header>
-    <div class="logo"><em>J</em>ARVIS</div>
     <div class="pill" id="pill"><span class="dot"></span><span id="st">Connecting</span></div>
-    <div class="enc-badge" id="enc">AES-GCM</div>
+    <button class="btn-wake" id="wake" onclick="doWake()">WAKE</button>
     <div class="spacer"></div>
-    <div class="url">__IP__:__PORT__</div>
+    <div class="enc-badge" id="enc">AES-GCM</div>
+    <div class="lang" id="lang"><button data-l="en">EN</button><button data-l="bm">BM</button></div>
   </header>
   <main id="feed"></main>
+  <div class="stage">
+    <div class="state" id="mic-state">TAP TO TALK</div>
+    <button id="mic-btn" onclick="doMic()" title="Voice" aria-label="Voice">
+      <span class="ring"></span><span class="ring2"></span>
+      <span class="disc">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        <span class="wave"><i></i><i></i><i></i><i></i><i></i></span>
+      </span>
+    </button>
+    <div class="hint" id="mic-hint"></div>
+  </div>
+  <div class="chips" id="chips"></div>
   <footer>
-    <input id="inp" placeholder="Send a command to Pak Abu…" autocomplete="off">
-    <label class="btn-attach" for="file-inp" title="Send file">📎</label>
+    <label class="ib" for="file-inp" title="Send file">＋</label>
     <input type="file" id="file-inp" multiple accept="*/*" style="display:none">
-    <button id="mic-btn" onclick="doMic()" title="Voice command">🎤</button>
-    <button class="btn btn-wake" id="wake" onclick="doWake()">WAKE</button>
-    <button class="btn btn-send" onclick="doSend()">SEND</button>
+    <input id="inp" placeholder="Type to __NAME__…" autocomplete="off">
+    <button class="ib btn-send" onclick="doSend()" aria-label="Send">➤</button>
   </footer>
-
   <script>
+    const _NAME = document.querySelector('.brand b').textContent;   // filled in by the server
+
     // ── Auth — bearer token ───────────────────────────────────────────────────
     const _authToken  = sessionStorage.getItem('jarvis_token');
     const _sessionKey = sessionStorage.getItem('jarvis_key');
@@ -271,7 +288,7 @@
       const d = document.createElement('div');
       if (speaker === 'jarvis') {
         d.className = 'msg msg-j';
-        d.innerHTML = `<div class="lbl">Pak Abu</div>${esc(text)}`;
+        d.innerHTML = `<div class="lbl">${_NAME}</div>${esc(text)}`;
       } else {
         d.className = 'msg msg-u';
         d.innerHTML = `<div class="lbl">You</div>${esc(text)}`;
@@ -442,6 +459,40 @@
       _toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
     }
 
+    // ── Words, EN / BM, and quick asks (PAK ABU) ─────────────────────────────
+    const T = {
+      en: { tap: 'Tap to talk', live: 'Listening', stop: 'Tap to stop',
+            hint: 'Tap the gold button, then speak', type: 'Type to ',
+            chips: [['☀ Weather', "What's the weather today?"], ['📈 Trading', 'How is my trading today?'],
+                    ['🕌 Prayer', 'When is the next prayer?'], ['🖥 PC screen', "What's on my screen right now?"]] },
+      bm: { tap: 'Tekan untuk cakap', live: 'Mendengar', stop: 'Tekan untuk berhenti',
+            hint: 'Tekan butang emas, kemudian bercakap', type: 'Taip kepada ',
+            chips: [['☀ Cuaca', 'Bagaimana cuaca hari ini?'], ['📈 Trading', 'Bagaimana prestasi trading saya hari ini?'],
+                    ['🕌 Solat', 'Bila waktu solat seterusnya?'], ['🖥 Skrin PC', 'Apa yang ada di skrin saya sekarang?']] },
+    };
+    let L = localStorage.getItem('pakabu_lang') === 'bm' ? 'bm' : 'en';
+    const micState = document.getElementById('mic-state');
+    function words() {
+      const w = T[L];
+      document.getElementById('mic-hint').textContent = w.hint;
+      document.getElementById('inp').placeholder = w.type + _NAME + '…';
+      const live = document.getElementById('mic-btn').classList.contains('recording');
+      micState.textContent = live ? w.live : w.tap;
+      const chips = document.getElementById('chips');
+      chips.innerHTML = '';
+      for (const [label, ask] of w.chips) {
+        const b = document.createElement('button');
+        b.className = 'chip'; b.textContent = label;
+        b.onclick = () => { document.getElementById('inp').value = ask; doSend(); };
+        chips.appendChild(b);
+      }
+      document.querySelectorAll('#lang button').forEach(b => b.classList.toggle('on', b.dataset.l === L));
+      document.documentElement.lang = L === 'bm' ? 'ms' : 'en';
+    }
+    document.querySelectorAll('#lang button').forEach(b => b.addEventListener('click', () => {
+      L = b.dataset.l; localStorage.setItem('pakabu_lang', L); words();
+    }));
+
     // ── Real-time Voice — PCM16 WebSocket → Gemini Live ──────────────────────
     const micBtn  = document.getElementById('mic-btn');
     let _voiceWs  = null;
@@ -450,9 +501,9 @@
     let _audioNd  = null;
 
     function _micIdle() {
-      micBtn.innerHTML = '🎤';
-      micBtn.title     = 'Voice — tap to speak';
+      micBtn.title     = T[L].tap;
       micBtn.classList.remove('recording');
+      micState.textContent = T[L].tap; micState.classList.remove('live');
     }
 
     // Float32 PCM → resample to 16 kHz + convert to Int16
@@ -477,18 +528,18 @@
       const card = document.createElement('div');
       card.id = 'voice-setup';
       card.style.cssText = [
-        'align-self:stretch', 'background:rgba(99,102,241,0.07)',
-        'border:1px solid rgba(99,102,241,0.22)', 'border-radius:14px',
+        'align-self:stretch', 'background:#1d120a',
+        'border:1px solid #5a3b1c', 'border-radius:14px',
         'padding:16px 18px', 'font-size:13px', 'line-height:1.8',
         'animation:pop 0.18s ease'
       ].join(';');
       card.innerHTML =
-        '<div style="font-weight:700;color:#818cf8;letter-spacing:.5px;margin-bottom:10px">🎤 One-time voice setup</div>' +
-        '<ol style="padding-left:18px;color:#8899aa;margin:0;display:flex;flex-direction:column;gap:4px">' +
+        '<div style="font-weight:700;color:#e2b05a;letter-spacing:.5px;margin-bottom:10px">🎤 One-time voice setup</div>' +
+        '<ol style="padding-left:18px;color:#a8916b;margin:0;display:flex;flex-direction:column;gap:4px">' +
         '<li>Open a new tab → go to <span style="background:rgba(255,255,255,0.07);padding:1px 6px;border-radius:4px;font-family:monospace;font-size:12px">chrome://flags</span></li>' +
-        '<li>Search: <strong style="color:#dde3ed">Insecure origins treated as secure</strong></li>' +
+        '<li>Search: <strong style="color:#f3e3c3">Insecure origins treated as secure</strong></li>' +
         '<li>Paste this URL into the box:<br><span id="flags-url" style="background:rgba(255,255,255,0.07);padding:2px 8px;border-radius:4px;font-family:monospace;font-size:11px;user-select:all;cursor:pointer">' + esc(origin) + '</span></li>' +
-        '<li>Set to <strong style="color:#22c55e">Enabled</strong> → tap <strong style="color:#dde3ed">Relaunch</strong></li>' +
+        '<li>Set to <strong style="color:#3fc7b0">Enabled</strong> → tap <strong style="color:#f3e3c3">Relaunch</strong></li>' +
         '<li>Return here and tap 🎤</li>' +
         '</ol>';
       feed.appendChild(card);
@@ -566,9 +617,9 @@
           _audioNd = sp;
         }
 
-        micBtn.innerHTML = '⏹';
-        micBtn.title     = 'Tap to stop';
+        micBtn.title     = T[L].stop;
         micBtn.classList.add('recording');
+        micState.textContent = T[L].live; micState.classList.add('live');
         sys('Voice live — speak now');
         toast('🎤 Live');
       };
@@ -580,6 +631,8 @@
       _audioCtx = ctx;
       _micStm   = stream;
     }
+
+    words();
 
     function _stopVoice() {
       if (_audioNd)  { try { _audioNd.disconnect(); }  catch (_) {}; _audioNd  = null; }
