@@ -1729,6 +1729,7 @@ class MainWindow(QMainWindow):
         # "&&": a single & in a button label is Qt's shortcut marker, and it
         # was being drawn as an underscore — "ENGINE _PROVIDERS".
         _btn("🔌  ENGINE && PROVIDERS", self._open_providers)
+        _btn("🤖  AI ACCOUNTS", self._open_ai_accounts)
 
         w.adjustSize()
         return w
@@ -3157,7 +3158,8 @@ class MainWindow(QMainWindow):
     # ── Pop-ups: one at a time, always inside the window ─────────────────────
     _POPUP_TYPES = ("SetupOverlay", "CustomizeOverlay", "PluginManagerOverlay",
                     "AudioDeviceOverlay", "MemoryOverlay", "PluginSettingsOverlay",
-                    "RemoteKeyOverlay", "ProvidersOverlay", "AppearanceOverlay")
+                    "RemoteKeyOverlay", "ProvidersOverlay", "AppearanceOverlay",
+                    "AiAccountsOverlay")
 
     def _popups(self) -> list:
         cw = self.centralWidget()
@@ -3224,6 +3226,17 @@ class MainWindow(QMainWindow):
         self._log.append_log("SYS: Audio devices updated.")
         if self.on_audio_device_change:
             self.on_audio_device_change()
+
+    # ── AI accounts (PAK ABU): connect Claude / ChatGPT for ask_ai ──────────
+    def _open_ai_accounts(self):
+        try:
+            from gui.ai_accounts import AiAccountsOverlay
+            ov = AiAccountsOverlay(parent=self.centralWidget())
+        except Exception as e:
+            self._log.append_log(f"SYS: AI accounts panel unavailable: {e}")
+            return
+        self._centre_overlay(ov)
+        self._ai_overlay = ov               # keep a reference so it isn't GC'd
 
     # ── Engine & providers ───────────────────────────────────────────────────
 

@@ -11,8 +11,39 @@
 > - A CONFIRM gate before risky actions
 > - Asks ChatGPT / Claude through their official apps (`ask_ai`); market questions carry live MT5 data (read-only)
 > - Read-only MT5 analyst, saved trading strategies, hand gestures (open palm, fist, peace)
+> - 3D animated centre emblem; phone remote restyled, with two-way voice and auto-reconnect
 >
-> Everything below is the original MARK LVIII documentation.
+> Everything below the next line is the original MARK LVIII documentation.
+
+## 🤖 Connect Claude & ChatGPT (optional)
+
+Say *"ask Claude …"* or *"tanya ChatGPT …"* and Pak Abu asks them for you, using
+**your own subscription** through each company's official app. No API key, and
+nobody else's account: each person who installs Pak Abu connects their own.
+
+1. Open **Setup → 🤖 AI ACCOUNTS**. It shows each one as *not installed*,
+   *not signed in* or *signed in ✓*.
+2. **INSTALL**
+   - Claude: installs **Claude Code** from [claude.com/download](https://claude.com/download).
+   - ChatGPT: installs the **Codex CLI**. With [Node.js](https://nodejs.org) installed,
+     the button runs `npm install -g @openai/codex` in a window you can watch;
+     otherwise it opens [the Codex page](https://github.com/openai/codex).
+3. **SIGN IN** opens the app's own sign-in. You sign in in your browser;
+   Pak Abu never sees your password and never copies the login.
+4. Press **CHECK AGAIN**. When both say *signed in ✓* you're done.
+
+You can also just say *"sign in to Claude"* or *"sign in to ChatGPT"*.
+They answer questions only: here they cannot run commands or change files.
+
+## 📱 Phone remote, from anywhere (optional)
+
+Setup → **REMOTE CONTROL** gives an 8-character key for the phone page. On the
+same Wi-Fi, use the address it shows. Away from home, install
+[Tailscale](https://tailscale.com) on the PC and the phone, then on the PC run
+`tailscale serve --bg --https=8443 http://127.0.0.1:8000` and open
+`https://<your-pc-name>.<your-tailnet>.ts.net:8443` on the phone. It is private
+to your own devices, and the secure address lets the phone use its microphone.
+The PC must stay on with Pak Abu running.
 
 ---
 
