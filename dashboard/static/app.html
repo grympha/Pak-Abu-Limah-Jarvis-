@@ -500,6 +500,46 @@
     let _micStm   = null;
     let _audioNd  = null;
 
+    // ── Limah's reply, played on the phone (PAK ABU) ─────────────────────────
+    // The PC sends her voice down the voice socket as 24 kHz 16-bit PCM.
+    // Chunks are scheduled back to back; 'flush' (she was interrupted) stops
+    // them. While she speaks, and a moment after, the mic is held back so she
+    // does not hear herself through the phone's speaker.
+    const _REPLY_RATE = 24000, _ECHO_TAIL = 0.35;
+    let _outCtx = null, _nextAt = 0, _speakingUntil = 0, _sources = [];
+
+    function _replyCtx() {
+      if (!_outCtx) { try { _outCtx = new AudioContext(); } catch (_) { _outCtx = null; } }
+      if (_outCtx && _outCtx.state === 'suspended') _outCtx.resume();
+      return _outCtx;
+    }
+
+    function _playReply(buf) {
+      const ctx = _outCtx;
+      if (!ctx || !buf || buf.byteLength < 2) return;
+      const pcm = new Int16Array(buf, 0, buf.byteLength >> 1);
+      const ab  = ctx.createBuffer(1, pcm.length, _REPLY_RATE);
+      const ch  = ab.getChannelData(0);
+      for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+      const src = ctx.createBufferSource();
+      src.buffer = ab; src.connect(ctx.destination);
+      const at = Math.max(ctx.currentTime + 0.06, _nextAt);
+      src.start(at);
+      _nextAt = at + ab.duration;
+      _speakingUntil = _nextAt;
+      _sources.push(src);
+      src.onended = () => { _sources = _sources.filter(s => s !== src); };
+    }
+
+    function _stopReply() {
+      for (const s of _sources) { try { s.stop(); } catch (_) {} }
+      _sources = []; _nextAt = 0; _speakingUntil = 0;
+    }
+
+    function _herTurn() {
+      return !!_outCtx && _speakingUntil > 0 && _outCtx.currentTime < _speakingUntil + _ECHO_TAIL;
+    }
+
     function _micIdle() {
       micBtn.title     = T[L].tap;
       micBtn.classList.remove('recording');
@@ -574,12 +614,20 @@
       try { ctx = new AudioContext({ sampleRate: 16000 }); }
       catch (_) { ctx = new AudioContext(); }
       if (ctx.state === 'suspended') await ctx.resume();
+      _replyCtx();               // made inside the tap, so the phone lets it play
 
       const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
       const ws = new WebSocket(
         `${wsProto}://${location.host}/ws/phone-audio?token=${encodeURIComponent(_authToken)}`
       );
       ws.binaryType = 'arraybuffer';
+      ws.onmessage = (e) => {
+        if (typeof e.data === 'string') {
+          try { if (JSON.parse(e.data).type === 'flush') _stopReply(); } catch (_) {}
+        } else {
+          _playReply(e.data);
+        }
+      };
 
       ws.onopen = async () => {
         const rate = ctx.sampleRate;
@@ -598,6 +646,7 @@
           nd.port.onmessage = e => {
             const chunk = new Int16Array(_f32toPcm16(e.data, rate));
             _pbuf.push(chunk); _plen += chunk.length;
+            if (_herTurn()) { _pbuf = []; _plen = 0; return; }   // she is speaking
             if (_plen >= 1024) {
               const out = new Int16Array(_plen); let off = 0;
               for (const c of _pbuf) { out.set(c, off); off += c.length; }
@@ -611,7 +660,7 @@
           // ScriptProcessor fallback (deprecated, still works everywhere)
           const sp = ctx.createScriptProcessor(4096, 1, 1);
           sp.onaudioprocess = e => {
-            if (ws.readyState === 1) ws.send(_f32toPcm16(e.inputBuffer.getChannelData(0), rate));
+            if (ws.readyState === 1 && !_herTurn()) ws.send(_f32toPcm16(e.inputBuffer.getChannelData(0), rate));
           };
           src.connect(sp); sp.connect(ctx.destination);
           _audioNd = sp;
@@ -635,6 +684,7 @@
     words();
 
     function _stopVoice() {
+      _stopReply();
       if (_audioNd)  { try { _audioNd.disconnect(); }  catch (_) {}; _audioNd  = null; }
       if (_audioCtx) { try { _audioCtx.close(); }      catch (_) {}; _audioCtx = null; }
       if (_micStm)   { _micStm.getTracks().forEach(t => t.stop()); _micStm = null; }

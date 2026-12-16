@@ -1433,9 +1433,28 @@ class JarvisLive:
         except Exception:
             pass
 
+    def _to_phone(self, pcm: bytes) -> None:
+        """PAK ABU: send the spoken reply to a phone that has its mic open."""
+        dash = getattr(self, "_dashboard", None)
+        pv = getattr(dash, "phone_voice", None)
+        if pv is not None:
+            try:
+                pv.push(pcm)
+            except Exception:
+                pass
+
+    def _phone_stop(self) -> None:
+        pv = getattr(getattr(self, "_dashboard", None), "phone_voice", None)
+        if pv is not None:
+            try:
+                pv.flush()
+            except Exception:
+                pass
+
     def interrupt(self) -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
         self._interrupted = True
+        self._phone_stop()
         q = self.audio_in_queue
         if q:
             drained = 0
@@ -2092,12 +2111,15 @@ class JarvisLive:
                             # Split into ~50 ms chunks so interrupt() stops audio within 50 ms
                             # (24000 Hz × 2 bytes/sample × 0.05 s = 2400 bytes per slice)
                             _audio_data = response.data
+                            self._to_phone(_audio_data)
                             _SLICE = 2400
                             for _i in range(0, len(_audio_data), _SLICE):
                                 self.audio_in_queue.put_nowait(_audio_data[_i : _i + _SLICE])
 
                     if response.server_content:
                         sc = response.server_content
+                        if getattr(sc, "interrupted", False):
+                            self._phone_stop()            # user talked over her
 
                         if sc.output_transcription and sc.output_transcription.text:
                             txt = _clean_transcript(sc.output_transcription.text)

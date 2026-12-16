@@ -754,6 +754,9 @@ class DashboardServer:
         self._throttle                    = _Throttle()
         self._device_sessions: dict[str, dict] = {}  # device_token → {session_key}
         self._phone_audio_queue: asyncio.Queue    = asyncio.Queue(maxsize=200)
+        # PAK ABU: Limah's spoken reply goes back down the same socket
+        from dashboard.phone_voice import PhoneVoice
+        self.phone_voice = PhoneVoice()
         self._uploads_dir                 = UPLOADS_DIR
         # Set by serve() when the port could not be taken, so the UI can say
         # why the QR code leads nowhere instead of showing it regardless.
@@ -1071,6 +1074,7 @@ class DashboardServer:
             asyncio.create_task(self.broadcast(
                 {"type": "sys", "text": "Phone microphone live."}
             ))
+            speaker = asyncio.create_task(self.phone_voice.serve(websocket))
             try:
                 while True:
                     data = await websocket.receive_bytes()
@@ -1083,6 +1087,7 @@ class DashboardServer:
             except WebSocketDisconnect:
                 pass
             finally:
+                speaker.cancel()
                 asyncio.create_task(self.broadcast(
                     {"type": "sys", "text": "Phone microphone stopped."}
                 ))
