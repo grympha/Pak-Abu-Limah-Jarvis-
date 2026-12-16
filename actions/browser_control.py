@@ -953,6 +953,28 @@ class _BrowserSession:
                 results.append(f"✗ {selector}: {e}")
         return "Form filled: " + ", ".join(results)
 
+    async def label_for(self, selector: str) -> str:
+        """PAK ABU: the words a person sees on the element a selector names."""
+        page = await self._get_page()
+        el = page.locator(selector).first
+        bits = [await el.inner_text(timeout=3_000)]
+        for attr in ("value", "aria-label", "title"):
+            bits.append(await el.get_attribute(attr, timeout=3_000) or "")
+        return " ".join(b for b in bits if b).strip()
+
+    async def enter_label(self) -> str:
+        """PAK ABU: what Enter would press - the submit buttons of the form
+        the focused field is in ('' when it is in no form)."""
+        page = await self._get_page()
+        return await page.evaluate("""() => {
+            const f = document.activeElement && document.activeElement.form;
+            if (!f) return "";
+            return [...f.querySelectorAll('button, input[type=submit]')]
+                .filter(b => (b.type || 'submit') === 'submit')
+                .map(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').trim())
+                .join(' | ');
+        }""")
+
     async def smart_click(self, description: str) -> str:
         page = await self._get_page()
         for role in ("button", "link", "searchbox", "textbox", "menuitem", "tab"):
@@ -1175,6 +1197,69 @@ def _unknown_action(action: str) -> str:
         valid_actions=", ".join(_ACTIONS))
 
 
+# ── PAK ABU: risky clicks wait for CONFIRM ──────────────────────────────────
+# A wrong click on Publish, Schedule, Delete or Pay cannot be taken back, so
+# those go through core/confirm.py like shutting down does. Whole words only
+# ("Postcode" is not "Post"); English and Malay.
+_RISKY_WORDS = {
+    "publish", "unpublish", "republish", "schedule", "reschedule", "delete", "remove",
+    "send", "submit", "post", "pay", "purchase", "buy", "checkout", "order",
+    "confirm", "approve", "transfer", "deactivate", "terminate", "unsubscribe",
+    "erase", "destroy", "launch", "deploy", "go live", "broadcast",
+    "terbit", "terbitkan", "jadual", "jadualkan", "padam", "hapus", "buang",
+    "hantar", "bayar", "beli", "sahkan", "luluskan", "pindah",
+}
+import re as _re
+_RISKY_RE = _re.compile(r"\b(" + "|".join(sorted(map(_re.escape, _RISKY_WORDS), key=len, reverse=True))
+                        + r")\b", _re.IGNORECASE)
+
+
+def _risky(label) -> bool:
+    return bool(label) and bool(_RISKY_RE.search(str(label)))
+
+
+def _gate(sess, action: str, label: str, do, player) -> str | None:
+    """Pending-CONFIRM reply when `label` is risky, else None (go ahead)."""
+    if not _risky(label):
+        return None
+    from core import confirm
+    try:
+        url = sess.run(sess.get_url(), timeout=5)
+    except Exception:
+        url = "(page unknown)"
+    title = f"Browser: {action} '{label[:60]}'"
+    def run():
+        try:
+            return do()
+        except Exception as e:
+            return f"Browser error ({action}): {e}"
+    return confirm.request(key="browser_click", title=title, detail=f"On {url}",
+                           run=run, report=lambda r: _log(player, r))
+
+
+def _label_of(sess, action: str, params: dict) -> str:
+    """The words on what this click or key would press; '?' when it cannot be
+    read (asked about, to be safe)."""
+    if action == "click":
+        if params.get("text"):
+            return str(params["text"])
+        sel = params.get("selector")
+        if not sel:
+            return ""
+        try:
+            return sess.run(sess.label_for(sel), timeout=10) or f"unlabelled element {sel} (confirm)"
+        except Exception:
+            return f"element {sel} (could not read it; confirm)"
+    if action == "smart_click":
+        return str(params.get("description", ""))
+    if action == "press" and str(params.get("key", "Enter")).lower() in ("enter", "return"):
+        try:
+            return sess.run(sess.enter_label(), timeout=10) or ""
+        except Exception:
+            return ""
+    return ""
+
+
 def browser_control(
     parameters:    dict = None,
     response=None,
@@ -1284,7 +1369,21 @@ def browser_control(
             except Exception as e:
                 print(f"[Browser] Could not resume last page ({last}): {e}")
 
-        if action == "click":
+        _gated = None
+        if action in ("click", "smart_click", "press"):
+            _label = _label_of(sess, action, params)
+            if "confirm)" in _label and action == "click":
+                _label = "Confirm " + _label        # unreadable target: ask
+            if action == "click":
+                _do = lambda: sess.run(sess.click(params.get("selector"), params.get("text")))
+            elif action == "smart_click":
+                _do = lambda: sess.run(sess.smart_click(params.get("description", "")))
+            else:
+                _do = lambda: sess.run(sess.press(params.get("key", "Enter")))
+            _gated = _gate(sess, action, _label, _do, player)
+        if _gated is not None:
+            result = _gated
+        elif action == "click":
             result = sess.run(sess.click(params.get("selector"), params.get("text")))
         elif action == "type":
             result = sess.run(sess.type_text(
@@ -1294,7 +1393,7 @@ def browser_control(
         elif action == "fill_form":
             result = sess.run(sess.fill_form(params.get("fields", {})))
         elif action == "smart_click":
-            result = sess.run(sess.smart_click(params.get("description", "")))
+            result = _do()
         elif action == "smart_type":
             result = sess.run(sess.smart_type(params.get("description", ""), params.get("text", "")))
         elif action == "get_text":
@@ -1302,7 +1401,7 @@ def browser_control(
         elif action == "get_url":
             result = sess.run(sess.get_url())
         elif action == "press":
-            result = sess.run(sess.press(params.get("key", "Enter")))
+            result = _do()
         elif action == "close_tab":
             result = sess.run(sess.close_tab())
         elif action == "screenshot":
