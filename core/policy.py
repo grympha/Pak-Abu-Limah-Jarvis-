@@ -105,6 +105,10 @@ def _classify(tool: str, p: dict) -> Optional[Gate]:
         return _gate(f"Send {platform} message to {who}",
                      f"“{str(p.get('message_text') or '').strip()}”")
 
+    if tool == "email" and action in ("reply", "send"):
+        from plugins.email_gmail import describe_send
+        return _gate(*describe_send(p))
+
     if tool == "file_controller":
         raw = str(p.get("path") or "").strip()
         name = str(p.get("name") or "").strip()

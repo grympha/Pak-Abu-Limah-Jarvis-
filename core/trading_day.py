@@ -254,7 +254,11 @@ def _real_parts() -> dict:
         from plugins import mt5_analyst
         return mt5_analyst.run({"action": "account"}, player=None)
 
-    return {"prayer": prayer, "weather": weather, "gold": gold, "account": account}
+    def email():
+        from plugins import email_gmail
+        return email_gmail.unread_line()
+
+    return {"prayer": prayer, "weather": weather, "gold": gold, "account": account, "email": email}
 
 
 def morning_brief(city: str = "", events=None, now: float | None = None, parts=None) -> dict:
@@ -276,12 +280,15 @@ def morning_brief(city: str = "", events=None, now: float | None = None, parts=N
         except Exception as e:
             out = f"unavailable ({e})"
         out = out.replace(" Details are in the panel.", "")
-        sections.append(f"{label}: {out}")
+        if out or label != "Email":
+            sections.append(f"{label}: {out}")
 
     add(f"Prayer times, {city}{note}", parts["prayer"], city)
     add(f"Weather, {city}", parts["weather"], city)
     add("Gold", parts["gold"])
     add("Account", parts["account"])
+    if "email" in parts:
+        add("Email", parts["email"])
     end = _local(now).replace(hour=23, minute=59, second=59).timestamp() + 6 * 3600
     today = gold_events(events, now, end)
     sections.append("High-impact USD news today: " + ("; ".join(_event_line(e) for e in today)
@@ -290,6 +297,6 @@ def morning_brief(city: str = "", events=None, now: float | None = None, parts=N
         + f"\n\n{DISCLAIMER}"
     say = ("Morning briefing. Using only these facts, greet the user and give a short briefing "
            "in their language, under 40 seconds: the next prayer time, the weather, gold's trend, "
-           "the account, and any high-impact news today with its time. No trading advice.\n\n"
+           "the account, unread email if listed, and any high-impact news today with its time. No trading advice.\n\n"
            + text[:3500])
     return {"title": "Morning briefing", "text": text, "say": say}

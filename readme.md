@@ -35,6 +35,19 @@ nobody else's account: each person who installs Pak Abu connects their own.
 You can also just say *"sign in to Claude"* or *"sign in to ChatGPT"*.
 They answer questions only: here they cannot run commands or change files.
 
+## 📧 Gmail (optional)
+
+Limah can check, read, search and summarise your Gmail, and reply or send for you.
+She never sends until you press **CONFIRM** on screen, and she never deletes anything.
+Reading leaves your mail untouched (it doesn't even mark it as read).
+
+1. In your Google account, turn on **2-step verification**.
+2. Make an **app password** at https://myaccount.google.com/apppasswords.
+3. In Pak Abu: **Setup -> PLUGIN SETTINGS -> Email (Gmail)**, paste your Gmail address and the app password.
+
+Then say *"Any new email?"*, *"Read the email from Ali"*, *"Summarise my inbox"*,
+*"Reply: OK, I'll send it tomorrow"*. To disconnect, delete the app password in your Google account.
+
 ## 📱 Phone remote, from anywhere (optional)
 
 Setup → **REMOTE CONTROL** gives an 8-character key for the phone page. On the
