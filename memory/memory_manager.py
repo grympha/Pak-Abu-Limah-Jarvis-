@@ -477,3 +477,82 @@ def pop_last_session() -> dict | None:
         except Exception as e:
             print(f"[Memory] ⚠️ pop_last_session error: {e}")
             return None
+
+
+# ── PAK ABU: sharing with Claude / ChatGPT, and pasting ChatGPT's memory in ──
+import re as _re
+
+# A fact that mentions one of these is never imported and never shared.
+_SECRET = _re.compile(
+    r"pass(word|code)|\bpin\b|\botp\b|api[ _-]?key|token|secret|\bsk-[a-z0-9]|"
+    r"card number|cvv|\bic\b|mykad|passport|bank account|routing|seed phrase|"
+    r"private key", _re.I)
+_BULLET = _re.compile(r"^\s*(?:[-*•·▪◦‣]+|\d{1,3}[.)])\s*")
+
+
+def _looks_secret(text: str) -> bool:
+    return bool(_SECRET.search(text or ""))
+
+
+def _slug(text: str, words: int = 5) -> str:
+    w = _re.findall(r"[a-z0-9]+", text.lower())[:words]
+    return "_".join(w) or "fact"
+
+
+def import_memory_text(text: str) -> int:
+    """Save each bullet of a pasted list (e.g. ChatGPT's "what you remember
+    about me") as its own fact. Returns how many were new.
+
+    "Name: Ali" style lines whose label is an identity field go to identity;
+    the rest are notes. Header lines (ending in ':'), secrets and facts
+    already stored are skipped."""
+    memory = load_memory()
+    have = {str(_entry_value(v)).strip().lower()
+            for cat, items in memory.items() if isinstance(items, dict)
+            for v in items.values()}
+    added = 0
+    for raw in (text or "").splitlines():
+        line = _BULLET.sub("", raw).strip().strip('"').strip()
+        if len(line) < 3 or line.endswith(":") or _looks_secret(line):
+            continue
+        cat, key, value = "notes", _slug(line), line
+        m = _re.match(r"^([A-Za-z ]{2,20}):\s*(.+)$", line)
+        if m and m.group(1).strip().lower() in _IDENTITY_FIELDS:
+            cat, key, value = "identity", m.group(1).strip().lower(), m.group(2).strip()
+        if value.lower() in have:
+            continue
+        base, n = key, 2
+        while key in (memory.get(cat) or {}):
+            key, n = f"{base}_{n}", n + 1
+        memory = update_memory({cat: {key: {"value": value}}})
+        have.add(value.lower())
+        added += 1
+    return added
+
+
+def about_user_for_ai(max_chars: int = 2500) -> str:
+    """What the user has told Pak Abu about themselves, as plain lines, for
+    Claude / ChatGPT - only sent when the user switched sharing on. Secrets
+    are left out; trading strategies live in another file and never come."""
+    memory = load_memory()
+    lines: list[str] = []
+    for key, entry in (memory.get("identity") or {}).items():
+        val = str(_entry_value(entry) or "").strip()
+        if val and key != "language" and not _looks_secret(f"{key} {val}"):
+            lines.append(f"- {_pretty(key).title()}: {val}")
+    rest = []
+    for cat in _CATEGORY_LABELS:
+        for key, entry in (memory.get(cat) or {}).items():
+            val = str(_entry_value(entry) or "").strip()
+            if not val or _looks_secret(f"{key} {val}"):
+                continue
+            upd = (entry.get("updated", "") if isinstance(entry, dict) else "") or ""
+            rest.append((upd, val if len(val) > 25 or " " in val else f"{_pretty(key)}: {val}"))
+    rest.sort(key=lambda t: t[0], reverse=True)
+    lines += [f"- {v}" for _u, v in rest]
+    out, used = [], 0
+    for l in lines:
+        if used + len(l) + 1 > max_chars:
+            break
+        out.append(l); used += len(l) + 1
+    return "\n".join(out)

@@ -1131,6 +1131,8 @@ class MemoryOverlay(_HudOverlay):
         self._lay = QVBoxLayout(self)
         self._lay.setContentsMargins(20, 16, 20, 16)
         self._lay.setSpacing(5)
+        self._paste_open = False      # PAK ABU: the PASTE FROM CHATGPT box
+        self._paste_msg = ""
         self._rebuild()
 
     def _clear_layout(self):
@@ -1212,9 +1214,16 @@ class MemoryOverlay(_HudOverlay):
 
         rows = all_entries_for_ui()
 
+        try:
+            from memory.config_manager import get_share_memory_with_ai
+            _shared = get_share_memory_with_ai()
+        except Exception:
+            _shared = False
         cap = QLabel(f"{len(rows)} stored facts — newest first. "
-                     f"Nothing here is sent anywhere; it lives in "
-                     f"memory/long_term.json on this machine.")
+                     f"It lives in memory/long_term.json on this machine"
+                     + (", and is sent with questions to Claude / ChatGPT "
+                        "(switch it off in AI ACCOUNTS)." if _shared else
+                        "; nothing here is sent to Claude or ChatGPT."))
         cap.setWordWrap(True)
         cap.setFont(hud_font(7))
         cap.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
@@ -1228,7 +1237,7 @@ class MemoryOverlay(_HudOverlay):
         else:
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
-            scroll.setFixedHeight(min(420, 34 * len(rows) + 10))
+            scroll.setFixedHeight(min(420, 44 * len(rows) + 14))
             scroll.setStyleSheet(
                 f"QScrollArea {{ border: 1px solid {C.BORDER}; border-radius: 3px; "
                 f"background: transparent; }}"
@@ -1274,6 +1283,8 @@ class MemoryOverlay(_HudOverlay):
             scroll.setWidget(inner)
             self._lay.addWidget(scroll)
 
+        self._build_paste()
+
         close = QPushButton("CLOSE")
         close.setFixedHeight(30)
         close.setFont(hud_font(9))
@@ -1291,6 +1302,77 @@ class MemoryOverlay(_HudOverlay):
         # hint is not final until then. Harmless when the first pass already
         # got it right: _settle is idempotent.
         QTimer.singleShot(0, lambda g=before: self._settle(g))
+
+    # ── PAK ABU: paste what ChatGPT remembers ────────────────────────────────
+    _ASK_CHATGPT = "List everything you remember about me as short bullet points."
+
+    def _build_paste(self):
+        css = (f"QPushButton {{ background: transparent; color: {C.PRI};"
+               f" border: 1px solid {C.PRI_DIM}; border-radius: 3px; }}"
+               f"QPushButton:hover {{ color: {C.TEXT}; border-color: {C.PRI}; }}")
+        self.paste_btn = QPushButton("📋  PASTE FROM CHATGPT" if not self._paste_open else "✕  CANCEL PASTE")
+        self.paste_btn.setFixedHeight(30)
+        self.paste_btn.setFont(hud_font(9))
+        self.paste_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.paste_btn.setStyleSheet(css)
+        self.paste_btn.clicked.connect(self._toggle_paste)
+        self._lay.addWidget(self.paste_btn)
+        if self._paste_msg:
+            msg = QLabel(self._paste_msg)
+            msg.setWordWrap(True)
+            msg.setFont(hud_font(8))
+            msg.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
+            self._lay.addWidget(msg)
+        if not self._paste_open:
+            return
+        how = QLabel(f"1. In ChatGPT, ask: \u201c{self._ASK_CHATGPT}\u201d\n"
+                     f"2. Copy its answer and paste it below.\n"
+                     f"3. Press SAVE. Each line becomes one fact; passwords and PINs are skipped.")
+        how.setWordWrap(True)
+        how.setFont(hud_font(8))
+        how.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
+        self._lay.addWidget(how)
+        row = QHBoxLayout()
+        copy = QPushButton("COPY THE QUESTION")
+        copy.setFixedHeight(26); copy.setFont(hud_font(8)); copy.setMinimumWidth(170)
+        copy.setCursor(Qt.CursorShape.PointingHandCursor)
+        copy.setStyleSheet(css)
+        copy.clicked.connect(lambda: QApplication.clipboard().setText(self._ASK_CHATGPT))
+        row.addWidget(copy); row.addStretch()
+        self._lay.addLayout(row)
+        self.paste_box = QTextEdit()
+        self.paste_box.setAcceptRichText(False)
+        self.paste_box.setFixedHeight(140)
+        self.paste_box.setFont(hud_font(9))
+        self.paste_box.setPlaceholderText("- Name: …\n- Lives in …\n- Works as …")
+        self.paste_box.setStyleSheet(
+            f"QTextEdit {{ background: #000d12; color: {C.TEXT}; "
+            f"border: 1px solid {C.BORDER}; border-radius: 3px; padding: 4px; }}")
+        self._lay.addWidget(self.paste_box)
+        self.paste_save = QPushButton("SAVE TO MEMORY")
+        self.paste_save.setFixedHeight(30)
+        self.paste_save.setFont(hud_font(9, QFont.Weight.Bold))
+        self.paste_save.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.paste_save.setStyleSheet(css)
+        self.paste_save.clicked.connect(self._save_paste)
+        self._lay.addWidget(self.paste_save)
+
+    def _toggle_paste(self):
+        self._paste_open = not self._paste_open
+        self._paste_msg = ""
+        QTimer.singleShot(0, self._rebuild)
+
+    def _save_paste(self):
+        text = self.paste_box.toPlainText()
+        try:
+            from memory.memory_manager import import_memory_text
+            n = import_memory_text(text)
+            self._paste_msg = (f"Saved {n} new fact{'s' if n != 1 else ''}." if n
+                               else "Nothing new to save - already remembered, or no facts found.")
+        except Exception as e:
+            self._paste_msg = f"Couldn't save: {e}"
+        self._paste_open = False
+        QTimer.singleShot(0, self._rebuild)
 
     def _forget(self, category: str, key: str):
         from memory.memory_manager import forget

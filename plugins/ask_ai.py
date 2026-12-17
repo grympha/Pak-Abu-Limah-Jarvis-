@@ -281,6 +281,24 @@ def _sign_in(service: str) -> str:
             f"{info['label']} account; your browser may open for it.")
 
 
+def _with_about(question: str) -> str:
+    """PAK ABU: put what the user told Pak Abu about themselves in front of
+    the question - only when they switched it on (Setup -> AI ACCOUNTS)."""
+    try:
+        from memory import config_manager
+        if not config_manager.get_share_memory_with_ai():
+            return question
+        from memory.memory_manager import about_user_for_ai
+        about = about_user_for_ai()
+    except Exception as e:
+        print(f"[ask_ai] memory not added: {e}")
+        return question
+    if not about:
+        return question
+    return ("About the person asking (they chose to share this; use it as "
+            "background, don't repeat it back):\n" + about + "\n\nTheir question:\n" + question)
+
+
 def _with_market(question: str, market: str) -> str:
     """The question, with the user's live MT5 numbers in front when a market
     is named. Raises when MT5 cannot give them: no data, no question."""
@@ -358,14 +376,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
         if player is None:
             try:
-                full = _with_market(question, market)
+                full = _with_about(_with_market(question, market))
             except Exception as e:
                 return _no_market(label, e)
             return outcome.untrusted(label, _ask(service, full))
 
         def _work():
             try:
-                full = _with_market(question, market)
+                full = _with_about(_with_market(question, market))
             except Exception as e:
                 msg = _no_market(label, e)
                 try:

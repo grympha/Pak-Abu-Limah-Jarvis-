@@ -753,3 +753,13 @@ def get_ui_look() -> dict:
 
 def save_ui_look(look: dict) -> None:
     _save_flag("ui_look", {k: look[k] for k in UI_LOOK_DEFAULTS if k in look})
+
+
+# PAK ABU: send what Pak Abu remembers about the user with questions to
+# Claude / ChatGPT (plugins/ask_ai). Off unless the user turns it on.
+def get_share_memory_with_ai() -> bool:
+    return bool(load_api_keys().get("share_memory_with_ai", False))
+
+
+def save_share_memory_with_ai(on: bool) -> None:
+    _save_flag("share_memory_with_ai", bool(on))

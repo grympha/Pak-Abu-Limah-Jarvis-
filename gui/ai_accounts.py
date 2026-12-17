@@ -29,7 +29,7 @@ import threading
 
 from PyQt6.QtCore import Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QFont
-from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PyQt6.QtWidgets import QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from gui.overlays import _HudOverlay, _framed
 from gui.style import btn_css, hud_font, px_font
@@ -77,6 +77,16 @@ def _real_sign_in(service: str) -> None:
     print(f"[AI accounts] {ask_ai._sign_in(service)}")
 
 
+def _real_share_get() -> bool:
+    from memory.config_manager import get_share_memory_with_ai
+    return get_share_memory_with_ai()
+
+
+def _real_share_set(on: bool) -> None:
+    from memory.config_manager import save_share_memory_with_ai
+    save_share_memory_with_ai(on)
+
+
 def _real_has_npm() -> bool:
     return bool(shutil.which("npm"))
 
@@ -86,13 +96,15 @@ class AiAccountsOverlay(_HudOverlay):
     _OW = 470
 
     def __init__(self, parent=None, check=None, open_url=None, run_console=None,
-                 sign_in=None, has_npm=None):
+                 sign_in=None, has_npm=None, share_get=None, share_set=None):
         super().__init__(parent)
         self._check = check or _real_check
         self._open = open_url or _real_open
         self._console = run_console or _real_console
         self._sign_in = sign_in or _real_sign_in
         self._has_npm = has_npm or _real_has_npm
+        self._share_get = share_get or _real_share_get
+        self._share_set = share_set or _real_share_set
         self._state: dict[str, str] = {}
         self._rows: dict[str, tuple[QLabel, QPushButton]] = {}
         self._result.connect(self._show)
@@ -141,6 +153,30 @@ class AiAccountsOverlay(_HudOverlay):
             grid.setColumnStretch(0, 1)
             self._rows[service] = (status, btn)
         lay.addLayout(grid)
+
+        sep2 = QFrame(); sep2.setFrameShape(QFrame.Shape.HLine)
+        sep2.setStyleSheet(f"color: {C.BORDER};")
+        lay.addWidget(sep2)
+        self.share_box = QCheckBox("Share what I remember about you with Claude && ChatGPT")
+        self.share_box.setFont(hud_font(10, QFont.Weight.DemiBold))
+        self.share_box.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.share_box.setStyleSheet(
+            f"QCheckBox {{ color: {C.TEXT}; background: transparent; spacing: 8px; }}"
+            f"QCheckBox::indicator {{ width: 14px; height: 14px; border: 1px solid {C.BORDER_B}; }}"
+            f"QCheckBox::indicator:checked {{ background: {C.PRI}; border-color: {C.PRI}; }}")
+        try:
+            self.share_box.setChecked(bool(self._share_get()))
+        except Exception as e:
+            print(f"[AI accounts] share setting unreadable: {e}")
+        self.share_box.toggled.connect(self._on_share)
+        lay.addWidget(self.share_box)
+        share_note = QLabel("Sent with each question so they know you. It goes to OpenAI / "
+                            "Anthropic. Passwords, PINs and your trading strategies are never sent. "
+                            "Edit what is remembered in Setup → MEMORY.")
+        share_note.setWordWrap(True)
+        share_note.setFont(hud_font(8))
+        share_note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        lay.addWidget(share_note)
 
         lay.addSpacing(6)
         foot = QHBoxLayout()
@@ -212,6 +248,12 @@ class AiAccountsOverlay(_HudOverlay):
             self._show(service, "unknown")
             return
         self._show(service, "waiting")
+
+    def _on_share(self, on: bool) -> None:
+        try:
+            self._share_set(bool(on))
+        except Exception as e:
+            print(f"[AI accounts] share setting not saved: {e}")
 
     # ── for tests ────────────────────────────────────────────────────────────
     def status_text(self, service: str) -> str:
