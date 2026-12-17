@@ -26,7 +26,7 @@ import threading
 import time
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen
+from PyQt6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                              QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -196,9 +196,24 @@ class GlassCard(QFrame):
             return
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        if getattr(self, "kl_glass", False):      # the KL screen: cut-corner glass, no carving
+            c = 14.0
+            path = QPainterPath(QPointF(r.left(), r.top()))
+            for x, y in ((r.right() - c, r.top()), (r.right(), r.top() + c), (r.right(), r.bottom()),
+                         (r.left() + c, r.bottom()), (r.left(), r.bottom() - c)):
+                path.lineTo(x, y)
+            path.closeSubpath()
+            a = getattr(self, "fill_alpha", 0.74)
+            g = QLinearGradient(r.topLeft(), r.bottomRight())
+            g.setColorAt(0, _col(C.PANEL2, a)); g.setColorAt(1, _col(C.DARK, min(1.0, a + .05)))
+            p.fillPath(path, QBrush(g))
+            p.setPen(QPen(_col(C.PRI, 0.45), 1.0))
+            p.drawPath(path)
+            p.end()
+            return
         path = QPainterPath()
         path.addRoundedRect(r, 16, 16)
-        p.fillPath(path, _col(C.PANEL, 0.74))
+        p.fillPath(path, _col(C.PANEL, getattr(self, "fill_alpha", 0.74)))   # KL screen sets it higher
         p.save()
         p.setClipPath(path)
         strip = QRectF(r.left(), r.top(), r.width(), 14)
@@ -478,7 +493,19 @@ class ChatView(GlassCard):
         if kind in ("you", "ai"):
             w = self._bubble(kind, words, stamp)
         else:
+            # the same note again since anyone last spoke (reconnects, "no microphone")
+            # replaces the old copy instead of stacking up
+            for i in range(len(self._items) - 1, -1, -1):
+                k, old = self._items[i]
+                if k in ("you", "ai"):
+                    break
+                if getattr(old, "_note", None) == words:
+                    self._items.pop(i)
+                    old.setParent(None)
+                    old.deleteLater()
+                    break
             w = _label(words, 10.5, colour="RED" if kind == "err" else "TEXT_DIM")
+            w._note = words
             w.setWordWrap(True)
             w.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self._col.insertWidget(self._col.count(), w)

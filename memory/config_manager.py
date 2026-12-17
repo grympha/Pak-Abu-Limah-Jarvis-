@@ -713,7 +713,7 @@ def save_providers(mode: str = None, pipeline: dict = None, creds: dict = None,
 # One dict under "ui_look", so a new option is one default here and nothing
 # else; an unknown or broken value falls back to its default, never an error.
 UI_LOOK_DEFAULTS = {
-    "panels": "rumah",      # rumah | hud | classic
+    "panels": "kl",         # kl | rumah | hud | classic
     "daymode": "auto",      # auto | malam | siang (Rumah Kayu colours)
     "motion": "full",       # full | calm | off
     "backdrop": "songket",  # songket | grid | hex | stars | plain
@@ -725,7 +725,7 @@ UI_LOOK_DEFAULTS = {
     "modules": {"systems": True, "windows": True, "network": True,
                 "status": True, "tasks": True},
 }
-_UI_LOOK_CHOICES = {"panels": ("rumah", "hud", "classic"), "daymode": ("auto", "malam", "siang"), "motion": ("full", "calm", "off"),
+_UI_LOOK_CHOICES = {"panels": ("kl", "rumah", "hud", "classic"), "daymode": ("auto", "malam", "siang"), "motion": ("full", "calm", "off"),
                     "backdrop": ("songket", "grid", "hex", "stars", "plain")}
 
 

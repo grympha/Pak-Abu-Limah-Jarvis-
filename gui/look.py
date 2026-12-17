@@ -73,8 +73,13 @@ class _Look(dict):
 
     @property
     def rumah(self) -> bool:
-        """PAK ABU: the Rumah Kayu layout (chosen at start-up)."""
-        return self.get("panels", "rumah") == "rumah"
+        """PAK ABU: the Rumah Kayu layout, or the KL city built on it (chosen at start-up)."""
+        return self.get("panels", "kl") in ("rumah", "kl")
+
+    @property
+    def kl(self) -> bool:
+        """PAK ABU: the KL city screen — Limah over the Kuala Lumpur skyline."""
+        return self.get("panels", "kl") == "kl"
 
     @property
     def motion(self) -> float:
@@ -611,7 +616,7 @@ class AppearanceOverlay(QFrame):
             row(label, s)
             return s
 
-        seg("panels", (("rumah", "RUMAH KAYU"), ("hud", "HUD"), ("classic", "CLASSIC")), "PANELS")
+        seg("panels", (("kl", "KL"), ("rumah", "RUMAH KAYU"), ("hud", "HUD"), ("classic", "CLASSIC")), "PANELS")
         # PAK ABU: night/day colours for Rumah Kayu, and the window language
         from gui.rumah import tr as _tr
         from gui.rumah_theme import language as _language

@@ -106,6 +106,7 @@ class MainWindow(QMainWindow):
     _camera_sig     = pyqtSignal(bytes)      # show camera frame preview (small overlay)
     _gesture_sig    = pyqtSignal(str)        # PAK ABU: "stop" | "mute" | "clear" from the camera thread
     _gesture_note_sig = pyqtSignal(str)      # PAK ABU: one-line status from the gesture thread
+    _kl_feed_sig    = pyqtSignal(dict)       # PAK ABU: the KL screen's facts, from the feed thread
     _cam_stream_sig = pyqtSignal(bool)       # True=start live stream, False=stop
     _cam_frame_sig  = pyqtSignal(bytes)      # live camera frame → HUD area
     _apps_sig       = pyqtSignal(list)       # Deck: the open apps, looked up off the UI thread
@@ -140,7 +141,7 @@ class MainWindow(QMainWindow):
         # PAK ABU: the Rumah Kayu colours (night or day) win over the accent.
         if LOOK.rumah:
             from gui.rumah_theme import apply_mode, mode_for
-            apply_mode(mode_for(time.localtime().tm_hour, LOOK.get("daymode")))
+            apply_mode("kl" if LOOK.kl else mode_for(time.localtime().tm_hour, LOOK.get("daymode")))
 
         self.setWindowTitle(f"{_display} — {APP_VERSION}")
         self.setMinimumSize(_MIN_W, _MIN_H)
@@ -384,7 +385,9 @@ class MainWindow(QMainWindow):
 
         root.addLayout(body, stretch=1)
         root.addWidget(self._build_footer())
-        if LOOK.rumah:
+        if LOOK.kl:
+            self._build_kl(root, body, _cfg)
+        elif LOOK.rumah:
             self._build_rumah(root, body, _cfg)
 
         # Quick-access drawer (floating overlay, built after central widget layout is done)
@@ -1344,6 +1347,9 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_left_panel"):
             self._left_panel.setVisible(any(
                 LOOK.module_on(k) for k in ("systems", "windows", "network", "status", "tasks")))
+        if hasattr(self, "_kl_scene"):            # the KL screen has no side columns
+            self._left_panel.hide()
+            self._right_panel.hide()
         if hasattr(self, "_rumah_left"):
             self._left_panel.hide()
             self._right_panel.hide()
@@ -1888,6 +1894,14 @@ class MainWindow(QMainWindow):
         cw = self.centralWidget()
         h = drawer.sizeHint().height()
         top_min = self._header.height() + 2 if hasattr(self, "_header") else 60
+        if hasattr(self, "_kl_today"):
+            # KL: open beside the Today card and its buttons, never over the greeting
+            r = self._kl_today.geometry().united(self._stairs.geometry())
+            tl = self._kl_today.parentWidget().mapTo(cw, r.topLeft())
+            left = tl.x() + r.width() + 12
+            top = max(8, min(tl.y(), cw.height() - h - 12))
+            drawer.setGeometry(max(12, min(left, cw.width() - _W - 12)), top, _W, h)
+            return
         if hasattr(self, "_stairs"):
             bottom = self._stairs.mapTo(cw, QPoint(0, 0)).y() + 6
             top = max(top_min, bottom - h)
@@ -2440,6 +2454,140 @@ class MainWindow(QMainWindow):
         self._refresh_status_strip()
         return dock
 
+    # ── PAK ABU: the KL city screen ──────────────────────────────────────────
+    def _build_kl(self, root, body, cfg: dict) -> None:
+        """Limah over the Kuala Lumpur skyline: the city fills the centre, with
+        the greeting, today's facts, the chat, quick asks and the ask bar laid
+        over it. The old panels are still built (other code reads them) but
+        hidden; the HUD is kept off screen for the state it holds."""
+        from gui.kl_layout import KLChips, KLDock, KLHello, KLOverlay, KLToday
+        from gui.kl_scene import KLScene
+        from gui.rumah import AskBar, ChatView, _LangSwitch
+        from gui.rumah_theme import apply_mode
+        apply_mode("kl")                        # teal glass, the same as the KL mockup
+        for w in (self._header, self._left_panel, self._right_panel, self._dock):
+            w.hide()
+
+        scene = KLScene()
+        self._kl_scene = scene
+        stack = self._hud_cam_stack
+        stack.removeWidget(self.hud)
+        self.hud.hide()
+        stack.insertWidget(0, scene)
+        stack.setCurrentIndex(0)
+
+        user = str(cfg.get("user_name") or "")
+        self._kl_hello = KLHello(self._assistant_name, user)
+        self._kl_today = KLToday()
+        self._chat = ChatView(self._assistant_name)
+        self._log._sig.connect(self._chat.add_line)
+        self._ask = AskBar(self._input, on_attach=self._drop_zone._browse, on_mic=self._toggle_mute,
+                           on_stop=self._do_interrupt, ai_name=self._assistant_name)
+        self._kl_chips = KLChips()
+        self._kl_chips.asked.connect(self._kl_ask)
+
+        def drawer(which: str):
+            btn = self._drawer_btn if which == "setup" else self._ctrl_btn
+            panel = self._quick_drawer if which == "setup" else self._ctrl_drawer
+            want = not panel.isVisible()
+            btn.setChecked(want)
+            (self._toggle_drawer if which == "setup" else self._toggle_controls)(want)
+
+        self._kl_lang = _LangSwitch(self._set_language)
+        self._stairs = KLDock({
+            "setup": lambda: drawer("setup"), "controls": lambda: drawer("controls"),
+            "look": lambda: self._open_appearance(), "plugins": lambda: self._open_plugin_manager(),
+            "memory": lambda: self._open_memory_panel(), "screen": lambda: self._toggle_fullscreen(),
+        })
+        self._kl_overlay = KLOverlay(scene, hello=self._kl_hello, today=self._kl_today, chat=self._chat,
+                                     chips=self._kl_chips, ask=self._ask, stairs=self._stairs,
+                                     wave_from_bottom=scene.set_wave_y,
+                                     lang=self._kl_lang)
+        scene.tag_clicked.connect(self._kl_tag)
+        self._kl_words()
+        self._ask.set_muted(self._muted)
+
+        self._kl_feed_sig.connect(self._kl_apply_feed)
+        self._kl_feed_busy = False
+        self._kl_facts: dict = {}
+        self._kl_tick()
+        self._kl_clock = QTimer(self)
+        self._kl_clock.timeout.connect(self._kl_tick)
+        self._kl_clock.start(20 * 1000)
+        self._kl_level = QTimer(self)                 # Limah's voice level, read off the HUD
+        self._kl_level.timeout.connect(lambda: scene.set_voice(float(getattr(self.hud, "_live_amp", 0.0) or 0.0)))
+        self._kl_level.start(50)
+        self._kl_feed_tmr = QTimer(self)
+        self._kl_feed_tmr.timeout.connect(self._kl_fetch)
+        self._kl_feed_tmr.start(10 * 60 * 1000)
+        QTimer.singleShot(1500, self._kl_fetch)
+
+    def _kl_words(self) -> None:
+        """The orb's status words in the window language, with Limah's name."""
+        from gui.rumah import tr
+        n = self._assistant_name
+        self._kl_scene.set_labels({k: tr(f"kl.state.{k}", name=n) for k in ("idle", "listen", "think", "speak")})
+
+    def _kl_tick(self) -> None:
+        """The clock on the greeting, and golden hour or night by the clock or the user's choice."""
+        from gui.rumah_theme import mode_for
+        self._kl_hello.tick()
+        mode = mode_for(time.localtime().tm_hour, LOOK.get("daymode"))
+        self._kl_scene.set_mode("day" if mode == "siang" else "night")
+
+    def _kl_fetch(self) -> None:
+        if self._kl_feed_busy:
+            return
+        self._kl_feed_busy = True
+
+        def work():
+            try:
+                from core.kl_feed import snapshot
+                facts = snapshot()
+            except Exception as e:
+                print(f"[KL] feed failed: {e}")
+                facts = {}
+            self._kl_feed_sig.emit(facts)
+
+        threading.Thread(target=work, daemon=True, name="kl-feed").start()
+
+    def _kl_apply_feed(self, facts: dict) -> None:
+        from core.kl_feed import split_headline
+        from gui.kl_layout import hhmm_12
+        from gui.rumah import tr
+        self._kl_feed_busy = False
+        self._kl_facts = dict(facts or {})
+        f = self._kl_facts
+        self._kl_today.set_facts(f)
+        tags = {"jalan": (tr("kl.tag.jalan"), tr("kl.row.ask"))}
+        if f.get("prayer"):
+            tags["solat"] = (tr("kl.tag.solat"), f"{f['prayer'][0]} {hhmm_12(f['prayer'][1])}")
+        if f.get("email") is not None:
+            n = f["email"]
+            tags["mel"] = (tr("kl.tag.mel"), tr("kl.row.unread", n=n) if n else tr("kl.row.none"))
+        if f.get("gold"):
+            tags["emas"] = (tr("kl.tag.emas"), f["gold"])
+        self._kl_scene.set_tags(tags)
+        # real headlines join the food, history and places on the billboards
+        from gui.kl_art import DEFAULT_CARDS
+        cards = list(DEFAULT_CARDS)
+        for i, (title, source) in enumerate((f.get("news") or [])[:3]):
+            a, b = split_headline(title)
+            cards.insert(min(len(cards), i * 4), ("berita", "news", tr("kl.news"), a, b or source))
+        self._kl_scene.set_cards(cards)
+
+    def _kl_ask(self, text: str) -> None:
+        """A quick ask or a tag, sent exactly as if it were typed."""
+        self._input.setText(text)
+        self._send()
+
+    def _kl_tag(self, tag: str) -> None:
+        from gui.rumah import tr
+        key = {"emas": "kl.ask.gold", "mel": "kl.chip.email", "solat": "kl.chip.prayer",
+               "jalan": "kl.chip.traffic"}.get(tag)
+        if key:
+            self._kl_ask(tr(key))
+
     # ── PAK ABU: the Rumah Kayu layout ───────────────────────────────────────
     def _build_rumah(self, root, body, cfg: dict) -> None:
         """Header, prayer and computer cards, the centre with the ask bar under
@@ -2540,6 +2688,11 @@ class MainWindow(QMainWindow):
             self._rumah_header.set_names(p["name"], self._rumah_header._user)
             self._chat.set_ai_name(p["name"])
             self._ask.set_ai_name(p["name"])
+        if hasattr(self, "_kl_scene"):
+            self._kl_hello.set_names(p["name"])
+            self._chat.set_ai_name(p["name"])
+            self._ask.set_ai_name(p["name"])
+            self._kl_words()
         self._refresh_identity_rows()
         from gui.rumah import tr
         self._log.append_log("SYS: " + tr("rumah.persona.set", name=p["name"]))
@@ -2554,10 +2707,17 @@ class MainWindow(QMainWindow):
         except Exception as e:
             self._log.append_log(f"ERR: Language not saved — {e}")
             return
-        for name in ("_rumah_header", "_prayer_card", "_computer_card", "_chat", "_ask", "_stairs"):
+        if hasattr(self, "_kl_scene"):
+            self._kl_words()
+            self._kl_apply_feed(self._kl_facts)
+        for name in ("_rumah_header", "_prayer_card", "_computer_card", "_chat", "_ask", "_stairs",
+                     "_kl_hello", "_kl_today", "_kl_chips"):
             w = getattr(self, name, None)
             if w is not None:
                 w.retranslate()
+        if hasattr(self, "_kl_lang"):
+            self._kl_lang.refresh()                 # also when picked in LOOK
+            self._kl_overlay.place()                # BM words are longer: refit the chips
         self.hud.update()
         if hasattr(self, "_state_chip"):
             self._state_chip.update()
@@ -2947,7 +3107,7 @@ class MainWindow(QMainWindow):
                               .get(style, "◎  HUD: DECK CORE"))
         self._hud_btn.setStyleSheet(btn_css("choice"))
         self._hud_btn.setToolTip({
-            "face": "An animated head that speaks your words and shows what JARVIS is "
+            "face": f"An animated head that speaks your words and shows what {self._assistant_name} is "
                     "doing. Tap to switch to the reactor core.",
             "core": "A 3-D reactor core that turns with the state and moves with your "
                     "voice. Tap to switch to the deck core.",
@@ -3446,6 +3606,10 @@ class MainWindow(QMainWindow):
         self.hud.speaking = (state == "SPEAKING")
         if hasattr(self, "_state_chip"):
             self._state_chip.set_state(state)
+        if hasattr(self, "_kl_scene"):
+            s = str(state).upper()
+            self._kl_scene.set_state("speak" if s == "SPEAKING" else "listen" if s == "LISTENING"
+                                     else "think" if s in ("THINKING", "PROCESSING") else "idle")
 
     def _check_config(self) -> bool:
         d = _read_full_config()

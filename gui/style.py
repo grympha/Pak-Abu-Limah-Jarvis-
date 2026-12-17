@@ -41,6 +41,20 @@ def _apply_weight(f: QFont, weight) -> None:
     f.setWeight(weight)
 
 
+def ai_name(widget=None) -> str:
+    """The assistant's name as the window shows it now (Limah, Pak Abu...),
+    for panel text that used to say JARVIS. Falls back to the saved name."""
+    try:
+        win = widget.window() if widget is not None else None
+        name = str(getattr(win, "_assistant_name", "") or "").strip()
+        if name:
+            return name
+        from memory.config_manager import get_assistant_name
+        return get_assistant_name()
+    except Exception:
+        return "JARVIS"
+
+
 def hud_font(size: float, weight=None, italic: bool = False) -> QFont:
     """The display face at a point size — the drop-in for the old
     QFont("Courier New", size, weight). One point larger, because Courier

@@ -49,7 +49,7 @@ R.apply_mode("malam")
 
 # config choices
 check("rumah_is_a_panels_choice", "rumah" in CM._UI_LOOK_CHOICES["panels"])
-check("rumah_is_default_panels", CM.UI_LOOK_DEFAULTS["panels"] == "rumah")
+check("kl_is_default_panels", CM.UI_LOOK_DEFAULTS["panels"] == "kl" and "kl" in CM._UI_LOOK_CHOICES["panels"])
 check("daymode_setting", CM.UI_LOOK_DEFAULTS.get("daymode") == "auto" and
       set(CM._UI_LOOK_CHOICES.get("daymode", ())) == {"auto", "malam", "siang"})
 check("keris_and_pendekar_are_centres", {"keris", "pendekar"} <= set(CM.HUD_STYLES))

@@ -28,7 +28,17 @@ SIANG: dict[str, str] = {
     "ACC": "#a51d24", "ACC2": "#9a6a10", "GREEN": "#0f8f77", "GREEN_D": "#0b6e5c",
     "RED": "#b3262c", "MUTED_C": "#b03040", "AMB": "#a86a00",
 }
-PALETTES = {"malam": MALAM, "siang": SIANG}
+# KL: the city screen's dark teal glass with jade lines and gold, as in its mockup.
+# Not a day/night choice of its own: the KL screen puts it on once and keeps it.
+KL: dict[str, str] = {
+    "BG": "#04161d", "PANEL": "#06232a", "PANEL2": "#0a2c33", "DARK": "#021015", "BAR_BG": "#062028",
+    "BORDER": "#123c40", "BORDER_B": "#2a8a80", "BORDER_A": "#1c5c58",
+    "PRI": "#4fe3d0", "PRI_DIM": "#2f9c8f", "PRI_GHO": "#0c3438",
+    "TEXT": "#e9f4f2", "TEXT_DIM": "#8fb3ae", "TEXT_MED": "#c3dcd8", "WHITE": "#ffffff",
+    "ACC": "#f0b84a", "ACC2": "#9fd0ff", "GREEN": "#4fe3d0", "GREEN_D": "#2a9c8f",
+    "RED": "#e5484d", "MUTED_C": "#e5606a", "AMB": "#f0b84a",
+}
+PALETTES = {"malam": MALAM, "siang": SIANG, "kl": KL}
 LANGUAGES = ("en", "ms")
 
 _current: dict = {"mode": None}

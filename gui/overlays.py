@@ -41,7 +41,7 @@ from gui.theme import (
     qcol,
 )
 
-from gui.style import hud_font, scroll_css
+from gui.style import ai_name, hud_font, scroll_css
 
 
 class SetupOverlay(QWidget):
@@ -897,10 +897,10 @@ class AudioDeviceOverlay(_HudOverlay):
         self._level_seen.connect(self._on_level)
         self._test_result.connect(self._on_result)
 
-        self._in_box  = _row("MICROPHONE — what JARVIS hears you with",
+        self._in_box  = _row(f"MICROPHONE — what {ai_name(self)} hears you with",
                              "input", get_input_device())
         lay.addSpacing(4)
-        self._out_box = _row("SPEAKERS — what JARVIS talks through",
+        self._out_box = _row(f"SPEAKERS — what {ai_name(self)} talks through",
                              "output", get_output_device())
 
         # ── Output volume, beside the output device ──────────────────────────
@@ -1203,7 +1203,7 @@ class MemoryOverlay(_HudOverlay):
 
         from memory.memory_manager import all_entries_for_ui
 
-        hdr = QLabel("🧠  WHAT JARVIS REMEMBERS")
+        hdr = QLabel(f"🧠  WHAT {ai_name(self).upper()} REMEMBERS")
         hdr.setFont(hud_font(12, QFont.Weight.Bold))
         hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
         self._lay.addWidget(hdr)
@@ -1241,8 +1241,15 @@ class MemoryOverlay(_HudOverlay):
             scroll.setStyleSheet(
                 f"QScrollArea {{ border: 1px solid {C.BORDER}; border-radius: 3px; "
                 f"background: transparent; }}"
+                f"QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px; }}"
+                f"QScrollBar::handle:vertical {{ background: {C.BORDER_B}; border-radius: 3px; min-height: 24px; }}"
+                f"QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}"
+                f"QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}"
             )
+            # without these the list sits on the system's white window colour
+            scroll.viewport().setStyleSheet("background: transparent;")
             inner = QWidget()
+            inner.setStyleSheet("background: transparent;")
             ilay  = QVBoxLayout(inner)
             ilay.setContentsMargins(6, 6, 6, 6)
             ilay.setSpacing(3)
@@ -1842,7 +1849,7 @@ class RemoteKeyOverlay(QWidget):
         if _blocked:
             warn = _lbl(
                 "⚠  Windows is blocking incoming connections to this copy of "
-                "Python, so your phone cannot reach this page. Restart JARVIS "
+                f"Python, so your phone cannot reach this page. Restart {ai_name(self)} "
                 "and accept the Windows prompt, or remove the rules named "
                 + ", ".join(sorted({n for n, _ in _blocked}))
                 + " under Windows Defender Firewall → Inbound Rules.",
@@ -1981,7 +1988,7 @@ class RemoteKeyOverlay(QWidget):
         self._qr_label.setStyleSheet(
             "color: #00ff88; background: #001a0d; border-radius: 10px;"
         )
-        self._timer_lbl.setText("Phone connected — JARVIS ready")
+        self._timer_lbl.setText(f"Phone connected — {ai_name(self)} ready")
         self._timer_lbl.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
 
     def _refresh_key(self):
