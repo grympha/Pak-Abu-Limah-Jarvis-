@@ -18,6 +18,10 @@ except Exception:
     pass
 
 from plugins import ask_ai as A   # noqa: E402
+# The user's "share my memory" switch must not change what these tests send
+# (tools/test_memory_share.py covers it).
+import memory.config_manager as _cm   # noqa: E402
+_cm.get_share_memory_with_ai = lambda: False
 
 fails = 0
 

@@ -362,7 +362,8 @@ class RoutineEngine:
         if late > self.grace(r):
             self._advance(r["id"], dt, note=f"missed by {late / 60:.0f} min")
             return
-        if r["kind"] != "task" and not ready:
+        any_time = bool((r.get("options") or {}).get("any_time"))   # PAK ABU
+        if r["kind"] != "task" and not ready and not any_time:
             return                                   # wait for the assistant, within grace
         self._fire(r)
         self._advance(r["id"], dt)

@@ -1091,6 +1091,11 @@ class JarvisLive:
         )
 
     def _routine_builtin(self, name: str, options: dict) -> None:
+        if name in ("gold_news", "trading_report", "morning_brief"):
+            # PAK ABU: these need no voice session - screen and phone always.
+            threading.Thread(target=self._trading_day, args=(name, dict(options)),
+                             daemon=True, name=f"trading-{name}").start()
+            return
         loop = getattr(self, "_loop", None)
         if not loop or not self.session:
             raise RuntimeError("the assistant is not connected")
@@ -1103,6 +1108,40 @@ class JarvisLive:
         else:
             raise ValueError(f"unknown built-in routine '{name}'")
         asyncio.run_coroutine_threadsafe(coro, loop)
+
+    def _trading_day(self, name: str, options: dict) -> None:
+        """PAK ABU: run one trader's-day routine (core/trading_day) and deliver
+        it: the panel, the log, the phone, and the voice when it is connected."""
+        from core import trading_day as td
+        try:
+            if name == "gold_news":
+                msg = td.check_news_alert(lead_minutes=int(options.get("lead_minutes") or 30))
+            elif name == "trading_report":
+                msg = td.daily_report()
+            else:
+                msg = td.morning_brief(city=str(options.get("city") or ""))
+        except Exception as e:
+            print(f"[TradingDay] {name} failed: {e}")
+            return
+        if not msg:
+            return
+        try:
+            self.ui.show_content(msg["title"], msg["text"])
+            self.ui.write_log(f"SYS: {msg['title']}")
+        except Exception as e:
+            print(f"[TradingDay] could not show: {e}")
+        loop = getattr(self, "_loop", None)
+        if self._dashboard and loop:
+            try:
+                asyncio.run_coroutine_threadsafe(self._dashboard.broadcast({
+                    "type": "log", "speaker": "jarvis",
+                    "text": f"{msg['title']}\n{msg['text']}",
+                    "ts": datetime.now().isoformat()}), loop)
+            except Exception as e:
+                print(f"[TradingDay] phone not told: {e}")
+        if self._routine_ready():
+            self.plugin_say(msg["say"])
+        print(f"[TradingDay] {msg['title']} delivered.")
 
     async def _routine_checkin(self, options: dict) -> None:
         """The proactive check-in, when the routine says the moment has come."""

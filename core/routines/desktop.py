@@ -57,6 +57,28 @@ def seed_defaults(engine, brief_enabled: bool) -> None:
     engine.mark_seeded()
 
 
+# PAK ABU: the trader's day (core/trading_day). Weekdays; each can be moved,
+# switched off or run now by voice like any routine. `any_time`: they show on
+# screen and on the phone even while the voice is not connected.
+TRADING_ROUTINES = (
+    ("Gold news alert", "gold_news",
+     {"type": "interval", "minutes": 5, "start": "00:00", "end": "23:59", "days": [1, 2, 3, 4, 5]},
+     {"lead_minutes": 30}),
+    ("Morning trading briefing", "morning_brief",
+     {"type": "weekly", "time": "07:30", "days": [1, 2, 3, 4, 5]}, {"city": ""}),
+    ("Trading report", "trading_report",
+     {"type": "weekly", "time": "23:30", "days": [1, 2, 3, 4, 5]}, {}),
+)
+
+
+def ensure_trading_routines(engine) -> None:
+    for name, builtin, rule, options in TRADING_ROUTINES:
+        if engine.find_builtin(builtin) is None:
+            engine.add(name=name, kind="builtin", builtin=builtin,
+                       trigger={"type": "time", "rule": dict(rule)}, system=True, quiet=True,
+                       options={**options, "any_time": True})
+
+
 def attach(host, log=print):
     """Start the routine engine for this app. Returns it."""
     global _engine
@@ -70,6 +92,10 @@ def attach(host, log=print):
             except Exception:
                 brief = True
             seed_defaults(eng, brief)
+            try:
+                ensure_trading_routines(eng)
+            except Exception as e:
+                log(f"[Routines] trading routines not added: {e}")
             eng.start()
             _engine = eng
         else:
