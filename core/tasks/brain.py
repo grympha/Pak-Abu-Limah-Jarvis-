@@ -46,6 +46,13 @@ def _is_network(msg: str) -> bool:
     return any(h in low for h in _NETWORK_HINTS)
 
 
+# PAK ABU: Google's documented stand-in for a function call that has no
+# signature of its own - one made by a fallback provider such as Groq. Without
+# it, one fallback turn made every Gemini model refuse the task for good
+# ("Function call is missing a thought_signature").
+SKIP_SIGNATURE = b"skip_thought_signature_validator"
+
+
 def to_gemini(turns: list, signatures: bool = True) -> list:
     from google.genai import types
 
@@ -57,8 +64,8 @@ def to_gemini(turns: list, signatures: bool = True) -> list:
             parts = [types.Part(text=t["text"])] if t.get("text") else []
             for c in t.get("calls") or []:
                 kw = {"function_call": types.FunctionCall(name=c["name"], args=c.get("args") or {})}
-                if signatures and c.get("sig"):
-                    kw["thought_signature"] = base64.b64decode(c["sig"])
+                kw["thought_signature"] = (base64.b64decode(c["sig"]) if signatures and c.get("sig")
+                                           else SKIP_SIGNATURE)
                 parts.append(types.Part(**kw))
             if parts:
                 out.append(types.Content(role="model", parts=parts))
