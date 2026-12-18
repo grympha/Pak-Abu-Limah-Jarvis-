@@ -72,6 +72,10 @@ v = FP.make(tmp / "clip.mp4")
 check("video_kind", v.kind == "video" and v.png is None, v)
 check("title_is_name", p.title == "report.pdf", p.title)
 
+(tmp / "api_keys.json").write_text('{"gemini_api_key": "SECRET-123"}', encoding="utf-8")
+sk = FP.make(tmp / "api_keys.json")
+check("secret_file_card", sk.kind == "card" and not sk.text and "SECRET" not in (sk.info or ""), sk)
+
 # ── PDFium is not thread-safe: one render at a time ─────────────────────────
 held = []
 _real_doc = pdfium.PdfDocument

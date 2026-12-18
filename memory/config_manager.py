@@ -748,6 +748,10 @@ def get_ui_look() -> dict:
         elif isinstance(dv, dict):
             v = {m: bool(v.get(m, on)) if isinstance(v, dict) else on for m, on in dv.items()}
         out[k] = v
+    # PAK ABU: the LOOK page has no layout choice any more, so a saved "rumah"
+    # only ever came from the old default: such a PC moves to the KL city look.
+    if out.get("panels") == "rumah":
+        out["panels"] = "kl"
     return out
 
 

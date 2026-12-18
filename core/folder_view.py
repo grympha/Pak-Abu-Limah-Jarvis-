@@ -1,9 +1,12 @@
 """core/folder_view.py — the folder hologram's rules: which folders, what is in
 them, and what may be opened in its own app.
 
-    roots()            the user's own folders: home, and the known folders
+    roots()            the user's own folders: home, the known folders
                        (desktop, documents, downloads, pictures, videos, music)
-                       wherever Windows keeps them (OneDrive included)
+                       wherever Windows keeps them (OneDrive included), and the
+                       other local hard drives (D:, ...) - never the Windows drive's
+                       root, never a network or removable drive
+    is_secret(name)    files that hold keys or passwords: never shown, never opened
     resolve(spoken)    "downloads" / "muat turun" / a path -> an allowed folder, or None
     allowed(path)      inside one of roots(), after resolving `..` and links;
                        network paths never
@@ -37,6 +40,14 @@ _SPOKEN = {
     "pictures": "pictures", "picture": "pictures", "photos": "pictures", "gambar": "pictures",
     "videos": "videos", "video": "videos", "music": "music", "muzik": "music", "lagu": "music",
 }
+_DRIVE_SPOKEN = re.compile(
+    r"^(?:(?:the|my|saya|aku)\s+)?(?:([a-z])\s*(?:drive|:)|(?:drive|pemacu|cakera)\s*([a-z]))"
+    r"(?:\s+(?:saya|aku))?$", re.I)
+# names of files that hold keys, tokens or passwords: a card only, never their text
+_SECRET_NAMES = {"api_keys.json", "credentials.json", "client_secret.json", "token.json",
+                 "tokens.json", "auth.json", "secrets.json", "id_rsa", "id_dsa", "id_ecdsa",
+                 "id_ed25519", ".netrc", ".pgpass", ".git-credentials", ".npmrc", ".pypirc"}
+_SECRET_EXTS = {"pem", "key", "pfx", "p12", "kdbx", "keystore", "jks", "ppk", "gpg", "asc"}
 _FILLER = re.compile(r"\b(my|the|folder|fail|file|saya|aku|open|buka|show|tunjuk)\b", re.I)
 
 _KINDS = {
@@ -76,6 +87,34 @@ def kind_of(path, is_dir: bool = False) -> str:
     return "other"
 
 
+def is_secret(path) -> bool:
+    name = Path(str(path)).name.lower()
+    if name in _SECRET_NAMES or name.startswith(".env"):
+        return True
+    if name.startswith("client_secret") and name.endswith(".json"):
+        return True
+    return name.rsplit(".", 1)[-1] in _SECRET_EXTS if "." in name else False
+
+
+def _other_drives() -> list:
+    """Local hard drives other than the one Windows lives on (D:, E: ...)."""
+    if os.name != "nt":
+        return []
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        mask = k32.GetLogicalDrives()
+    except Exception:
+        return []
+    system = (os.environ.get("SystemDrive") or "C:").upper()
+    out = []
+    for i in range(26):
+        d = f"{chr(65 + i)}:"
+        if mask & (1 << i) and d != system and k32.GetDriveTypeW(d + "\\") == 3:   # 3 = fixed
+            out.append(Path(d + "\\"))
+    return out
+
+
 def _is_network(p: str) -> bool:
     return p.startswith("\\\\") or p.startswith("//")
 
@@ -93,6 +132,11 @@ def roots() -> list:
             r = Path(f).resolve()
             if not _is_network(str(r)) and not any(r == o or r.is_relative_to(o) for o in out):
                 out.append(r)
+    for d in _other_drives():
+        if not any(o.is_relative_to(d) for o in out):
+            out.append(d)
+        else:                                # a known folder lives there: the drive covers it
+            out = [o for o in out if not o.is_relative_to(d)] + [d]
     return out
 
 
@@ -130,6 +174,10 @@ def resolve(spoken: str):
             p = Path(os.path.expandvars(os.path.expanduser(s))).resolve()
         except Exception:
             return None
+        return p if p.is_dir() and allowed(p) else None
+    m = _DRIVE_SPOKEN.match(re.sub(r"\s+", " ", s.replace("folder", "")).strip())
+    if m:
+        p = Path(f"{(m.group(1) or m.group(2)).upper()}:\\")
         return p if p.is_dir() and allowed(p) else None
     words = re.sub(r"\s+", " ", _FILLER.sub(" ", s)).strip().lower()
     name = _SPOKEN.get(words) or _SPOKEN.get(words.replace(" ", ""))
@@ -199,7 +247,7 @@ def page_of(entries: list, page: int) -> list:
 
 
 def can_open_in_app(path) -> bool:
-    if Path(str(path)).suffix.lower().lstrip(".") in _NEVER_OPEN:
+    if is_secret(path) or Path(str(path)).suffix.lower().lstrip(".") in _NEVER_OPEN:
         return False
     return kind_of(path) in _OPENABLE
 

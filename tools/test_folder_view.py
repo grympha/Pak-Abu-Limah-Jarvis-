@@ -125,6 +125,30 @@ out = FV.open_in_app(tmp / "report.pdf")
 FV.Path.resolve = _res
 check("link_to_program_refused", len(started) == n0 and "won't" in out.lower(), (started[n0:], out))
 
+# ── other local hard drives (D:) ─────────────────────────────────────────────
+FV._roots_override = None
+import ctypes, os as _os
+sysdrive = (_os.environ.get("SystemDrive") or "C:").upper()
+fixed = [d for d in "DEFGHIJ" if ctypes.windll.kernel32.GetDriveTypeW(d + ":\\") == 3 and f"{d}:" != sysdrive]
+if fixed:
+    d0 = fixed[0]
+    check("fixed_drive_is_root", Path(f"{d0}:/").resolve() in FV.roots(), FV.roots())
+    check("fixed_drive_resolve", FV.resolve(f"{d0}:\\") == Path(f"{d0}:/").resolve(), FV.resolve(f"{d0}:\\"))
+    check("spoken_drive", FV.resolve(f"{d0} drive") == Path(f"{d0}:/").resolve(), FV.resolve(f"{d0} drive"))
+    check("spoken_drive_malay", FV.resolve(f"pemacu {d0}") == Path(f"{d0}:/").resolve())
+    check("drive_top_has_no_parent", FV.parent(Path(f"{d0}:/")) is None)
+else:
+    print("  SKIP  fixed_drive_* (no second local hard drive)")
+check("system_drive_root_refused", not FV.allowed(sysdrive + "\\"), FV.roots())
+check("windows_still_refused", not FV.allowed(Path(sysdrive + "/Windows")))
+FV._roots_override = [tmp]
+
+# ── files that hold keys or passwords: never shown, never opened ─────────────
+for n in ("api_keys.json", ".env", ".env.local", "server.pem", "my.key", "id_rsa", "id_ed25519",
+          "credentials.json", "token.json", "vault.kdbx", "cert.pfx"):
+    check(f"secret_{n}", FV.is_secret(n) and not FV.can_open_in_app(n))
+check("normal_json_not_secret", not FV.is_secret("data.json") and FV.can_open_in_app("data.json"))
+
 src = (ROOT / "core" / "folder_view.py").read_text(encoding="utf-8")
 check("never_changes_files", not any(w in src for w in ("remove(", "unlink(", "rmtree", "rename(", "shutil.move", "copy")))
 

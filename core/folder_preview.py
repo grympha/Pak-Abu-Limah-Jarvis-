@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import NamedTuple
 
-from core.folder_view import kind_of
+from core.folder_view import is_secret, kind_of
 
 TEXT_LIMIT = 6000
 _PDF_LOCK = threading.Lock()                # PDFium is not thread-safe: one render at a time
@@ -111,6 +111,8 @@ def make(path, page: int = 0, width: int = 900) -> Preview:
     try:
         if not p.is_file():
             return _card(p, "Can't preview this file")
+        if is_secret(p):
+            return _card(p, "Holds keys or passwords: not shown")
         kind = kind_of(p)
         if kind == "pdf":
             png, n, page = pdf_page(p, page, width)

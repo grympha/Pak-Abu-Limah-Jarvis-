@@ -13,8 +13,9 @@ PLUGIN = {
     "name": "folder_holo",
     "description": (
         "Show one of the user's own folders (Downloads, Documents, Desktop, Pictures, Videos, "
-        "Music, or a folder inside their home) as a floating hologram in Pak Abu's window, "
-        "e.g. 'buka folder Downloads', 'show my Documents folder'. Then: next / previous page, "
+        "Music, a folder inside their home, or another local hard drive such as D: and the "
+        "folders on it) as a floating hologram in Pak Abu's window, e.g. 'buka folder Downloads', "
+        "'show my D drive', 'buka D:\\Projects'. Then: next / previous page, "
         "pick N (preview tile N: PDF pages, pictures, text, Word/Excel/PowerPoint words), "
         "back (up a folder, or from a preview to the tiles), open_app (open the previewed file "
         "in its Windows app), close. Hand gestures do the same: point, pinch, swipe. "
@@ -29,7 +30,8 @@ PLUGIN = {
                        "description": "What to do with the folder hologram"},
             "folder": {"type": "STRING",
                        "description": "For open: the folder as the user said it, e.g. 'downloads', "
-                                      "'muat turun', 'documents', or a path inside their home"},
+                                      "'muat turun', 'documents', 'D drive', or a path such as "
+                                      "'D:\\Projects'"},
             "number": {"type": "INTEGER", "description": "For pick: the tile number shown (1-12)"},
         },
         "required": ["action"],
@@ -57,11 +59,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             target = folder_view.resolve(spoken)
             if target is None:
                 return ("I can only show your own folders — your home, Desktop, Documents, "
-                        f"Downloads, Pictures, Videos or Music. I can't show '{spoken[:60]}'.")
+                        "Downloads, Pictures, Videos, Music, or another hard drive such as D:. "
+                        f"I can't show '{spoken[:60]}'.")
+            label = f"{target.name} folder" if target.name else f"{str(target).rstrip(chr(92))} drive"
             if player is None:
-                return f"I'd show {target.name}, but the window isn't here."
+                return f"I'd show your {label}, but the window isn't here."
             player.show_folder(str(target))
-            return f"Here's your {target.name} folder. Point and pinch, or say pick and a number."
+            return f"Here's your {label}. Point and pinch, or say pick and a number."
         if action not in _COMMANDS + ("pick", "close"):
             return "I can open, page through, pick, go back, open in its app, or close a folder."
         if player is None or not _is_open(player):

@@ -86,6 +86,13 @@ try:
 except Exception as e:
     check("unknown_action", False, e)
 
+_r = P.folder_view.resolve
+P.folder_view.resolve = lambda s: Path("D:\\")
+pl = Player()
+out = P.run({"action": "open", "folder": "D drive"}, pl)
+P.folder_view.resolve = _r
+check("drive_reply_names_drive", "D:" in out and "your  " not in out, out)
+
 src = (ROOT / "plugins" / "folder_holo.py").read_text(encoding="utf-8")
 check("no_qt", "PyQt6" not in src)
 check("no_file_changes", not any(w in src for w in ("remove(", "unlink(", "rename(", "rmtree", "shutil", "startfile")))

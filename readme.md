@@ -5,8 +5,8 @@
 > All credit for the original assistant goes to FatihMakes. Not for commercial use.
 >
 > **Changes in this copy:**
-> - **KL city window** (the default look): a night Kuala Lumpur skyline with the Twin Towers, traffic and billboards, glass panels in teal and gold, a greeting, a "today" card, chat and quick-ask chips, English / Bahasa Melayu switch. The older *Rumah Kayu* wooden-house layout is still under LOOK
-> - **Folder hologram:** *"buka folder Downloads"* shows one of your own folders as floating 3D tiles while the rest of the window dims; point, pinch and swipe (or say *pick 3*, *next*, *back*, *close*) to preview PDFs, pictures, text and Office files, and open them in their app. Browse, preview and open only
+> - **KL city window** (the default look): a night Kuala Lumpur skyline with the Twin Towers, traffic and billboards, glass panels in teal and gold, a greeting, a "today" card, chat and quick-ask chips, English / Bahasa Melayu switch. It replaces the older *Rumah Kayu* wooden-house layout; a PC that saved that layout moves to the KL look by itself
+> - **Folder hologram:** *"buka folder Downloads"* shows one of your own folders (home, Downloads, Documents and the rest, or another hard drive such as D:) as floating 3D tiles while the rest of the window dims; point, pinch and swipe (or say *pick 3*, *next*, *back*, *close*) to preview PDFs, pictures, text and Office files, and open them in their app. Browse, preview and open only; files holding keys or passwords are never shown
 > - **Pustaka:** a library of Markdown notes Pak Abu looks things up in, shipped with default notes on Malaysian history, states, food, places, sport and leaders (`pustaka/`)
 > - Two personas: **Pak Abu** and **Limah** (name, voice and manner)
 > - Malaysia plugin: JAKIM prayer times, public holidays, Malaysian time and news sources
