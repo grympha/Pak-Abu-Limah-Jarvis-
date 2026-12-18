@@ -112,9 +112,15 @@ def _classify(tool: str, p: dict) -> Optional[Gate]:
     if tool == "app_prompt":
         # Claude only types the prompt in (the user presses send); ChatGPT sends.
         from plugins.app_prompt import _app
-        if _app(p.get("app")) == "chatgpt":
-            return _gate("Send prompt to the ChatGPT app", f"“{str(p.get('prompt') or '').strip()}”")
-        return None
+        if _app(p.get("app")) != "chatgpt" or action == "list":
+            return None
+        prompt = str(p.get("prompt") or "").strip()
+        if action == "open":
+            if not prompt:
+                return None                      # only opens a chat
+            chat = str(p.get("chat") or "").strip()
+            return _gate(f"Send prompt to ChatGPT chat “{chat[:50]}”", f"“{prompt}”")
+        return _gate("Send prompt to the ChatGPT app", f"“{prompt}”")
 
     if tool == "file_controller":
         raw = str(p.get("path") or "").strip()

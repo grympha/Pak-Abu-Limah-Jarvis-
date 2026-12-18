@@ -4,8 +4,18 @@
     "Send to ChatGPT: summarise today's gold news."
 
 Both apps on this PC are agents that can act on the computer (Claude Code,
-OpenAI Codex), so a prompt ALWAYS goes into a NEW chat - never into a chat the
-user already has open.
+OpenAI Codex), so a prompt goes into a NEW chat, or into a chat the user NAMES
+("open my Fantasy Premier League chat in Claude") - never into whatever chat
+happens to be open.
+
+    action new   (default) a new chat
+    action open  open the chat the user names - found by its words among the
+                 chats in the app's sidebar; two matches -> ask, none -> say so -
+                 and optionally type a prompt into it
+    action list  the chats in the sidebar
+
+Only a chat's own title is ever clicked: never the archive, pin or delete
+buttons beside it.
 
   Claude   claude://claude.ai/new?q=... opens a new chat with the prompt typed
            in. The user presses send: Claude shows its own warning for
@@ -25,8 +35,10 @@ from urllib.parse import quote
 PLUGIN = {
     "name": "app_prompt",
     "description": (
-        "Type a prompt into the user's Claude or ChatGPT DESKTOP APP, in a new chat. Use when the "
-        "user says to send / type / ask something IN the Claude app or ChatGPT app. Claude: the "
+        "The user's Claude or ChatGPT DESKTOP APP. action 'new' (default): type a prompt into a new "
+        "chat. 'open': open the chat the user names (chat = words of its title), and type 'prompt' "
+        "into it if given. 'list': the chats in the app's sidebar. Use when the user says to send / "
+        "type / ask something IN the Claude app or ChatGPT app, or to go to one of its chats. Claude: the "
         "prompt is typed in and the user presses send. ChatGPT: it is sent after the user's "
         "on-screen CONFIRM. The answer appears in that app, not here. To get an answer back "
         "spoken by Pak Abu, use ask_ai instead. Write 'prompt' as the user asked, in their words."),
@@ -34,9 +46,11 @@ PLUGIN = {
         "type": "OBJECT",
         "properties": {
             "app": {"type": "STRING", "enum": ["claude", "chatgpt"]},
-            "prompt": {"type": "STRING", "description": "The prompt to put in the app"},
+            "action": {"type": "STRING", "enum": ["new", "open", "list"]},
+            "chat": {"type": "STRING", "description": "open: words of the chat's title, e.g. 'fantasy premier league'"},
+            "prompt": {"type": "STRING", "description": "The prompt to put in the app (optional for open)"},
         },
-        "required": ["app", "prompt"],
+        "required": ["app"],
     },
 }
 
@@ -174,20 +188,203 @@ def _to_chatgpt(prompt: str) -> str:
     return "Sent to the ChatGPT app in a new chat. The answer will be there."
 
 
+# ── chats in the sidebar ─────────────────────────────────────────────────────
+_NAMES = {"claude": "Claude", "chatgpt": "ChatGPT"}
+_EXE = {"claude": "claude.exe", "chatgpt": CHATGPT_EXE}
+_SIDEBAR_PX = 300                 # the chat list sits in the window's left 300 px
+_MORE = "More options for "
+_FILLER = {"chat", "chats", "the", "my", "in", "on", "app", "claude", "chatgpt", "session",
+           "conversation", "thread", "open", "go", "to", "a"}
+
+
+def _claude_titles(raw) -> list:
+    """Clean titles from (link name, 'More options for ...' name) pairs. The link
+    name carries status words ('Running', 'Started by Claude from ...'); the
+    options button carries the bare title."""
+    out = []
+    for link, more in raw:
+        if more and more.startswith(_MORE):
+            out.append(more[len(_MORE):].strip())
+        else:
+            out.append(str(link).strip())
+    return out
+
+
+def _gpt_title(name: str) -> str:
+    name = str(name or "").strip()
+    return name[len("Pinned chat"):].strip() if name.startswith("Pinned chat") else name
+
+
+def _norm(text: str) -> list:
+    import re
+    return re.findall(r"[^\W_]+", str(text or "").lower())
+
+
+def _pick(titles: list, query: str):
+    """(matching titles, count). Exact title first, then every query word in it."""
+    uniq = list(dict.fromkeys(titles))
+    q = _norm(query)
+    exact = [t for t in uniq if _norm(t) == q]
+    if exact:
+        return exact, len(exact)
+    words = [w for w in q if w not in _FILLER] or q
+    found = [t for t in uniq if words and all(any(tw.startswith(w) for tw in _norm(t)) for w in words)]
+    return found, len(found)
+
+
+def _uia_window(app):
+    """The app's main window as a pywinauto UIA wrapper."""
+    import psutil
+    from pywinauto import Desktop
+    pids = {p.pid for p in psutil.process_iter(["name"])
+            if (p.info.get("name") or "").lower() == _EXE[app]}
+    for w in Desktop(backend="uia").windows():
+        try:
+            if w.element_info.process_id in pids and w.window_text():
+                return w
+        except Exception:
+            continue
+    raise RuntimeError(f"the {_NAMES[app]} app is not open")
+
+
+def _entries(app) -> list:
+    """[(title, element to click)] for the chats in the sidebar, top first."""
+    w = _uia_window(app)
+    left = w.rectangle().left + 8
+    out = []
+    if app == "claude":
+        pending = None
+        for e in w.descendants():
+            ei = e.element_info
+            if ei.rectangle.left - left > _SIDEBAR_PX:
+                continue
+            if ei.control_type == "Hyperlink" and ei.name:
+                if pending:
+                    out.append((_claude_titles([(pending.element_info.name, None)])[0], pending))
+                pending = e
+            elif ei.control_type == "Button" and pending and (ei.name or "").startswith(_MORE):
+                out.append((_claude_titles([(pending.element_info.name, ei.name)])[0], pending))
+                pending = None
+        if pending:
+            out.append((pending.element_info.name.strip(), pending))
+    else:
+        for e in w.descendants(control_type="ListItem"):
+            if e.element_info.rectangle.left - left > _SIDEBAR_PX:
+                continue
+            title = _gpt_title(e.element_info.name)
+            # the chat's own button carries its title; pin / archive buttons do not
+            # (recent chats keep it one level deeper, inside a group)
+            btn = [b for b in e.descendants(control_type="Button")
+                   if (b.element_info.name or "").strip() == title]
+            if title and btn:
+                out.append((title, btn[0]))
+    return out
+
+
+def _chats(app) -> list:
+    return [t for t, _e in _entries(app)]
+
+
+def _open_chat(app, title: str) -> None:
+    match = [e for t, e in _entries(app) if t == title]
+    if not match:
+        raise RuntimeError(f"'{title}' is no longer in the sidebar")
+    el = match[0]
+    w = _uia_window(app)
+    _focus(w.handle)
+    _sleep(0.5)
+    try:
+        el.invoke()
+    except Exception:
+        el.click_input()
+    _sleep(1.5)
+
+
+def _composer(app):
+    w = _uia_window(app)
+    left = w.rectangle().left + 8
+    edits = [e for e in w.descendants(control_type="Edit")
+             if e.element_info.rectangle.left - left > _SIDEBAR_PX and e.is_visible()]
+    if not edits:
+        raise RuntimeError("I can't find the message box")
+    return w, max(edits, key=lambda e: e.element_info.rectangle.width())
+
+
+def _type_in(app, text: str, send: bool) -> None:
+    """Paste into the open chat's message box; Enter only when send."""
+    w, box = _composer(app)
+    h = w.handle
+    _focus(h)
+    _sleep(0.5)
+    if not _is_front(h):
+        raise RuntimeError(f"the {_NAMES[app]} app would not come to the front")
+    box.click_input()
+    _sleep(0.3)
+    saved = _clip_get()
+    try:
+        if not _is_front(h):
+            raise RuntimeError("another window took the front")
+        _clip_set(text)
+        _keys("ctrl", "v")
+        _sleep(0.6)
+        if send:
+            if not _is_front(h):
+                raise RuntimeError("another window took the front before Enter")
+            _keys("enter")
+    finally:
+        _sleep(0.3)
+        try:
+            _clip_set(saved)
+        except Exception:
+            pass
+
+
+def _do_open(app, query: str, prompt: str) -> str:
+    name = _NAMES[app]
+    if not query.strip():
+        return f"Which chat should I open in {name}? Say some words of its title."
+    found, n = _pick(_chats(app), query)
+    if n == 0:
+        return (f"I can't see a chat called '{query}' in the {name} sidebar. Only the chats listed "
+                f"there can be opened; scroll to it or open the list it is in, then ask again.")
+    if n > 1:
+        return f"{n} chats in {name} match '{query}': " + "; ".join(found[:5]) + ". Which one?"
+    title = found[0]
+    _open_chat(app, title)
+    if not prompt:
+        return f"Opened '{title}' in {name}."
+    if app == "claude":
+        _type_in(app, prompt, send=False)
+        return f"Opened '{title}' in Claude and typed your prompt in. Press send in Claude when you're ready."
+    _type_in(app, prompt, send=True)
+    return f"Opened '{title}' in ChatGPT and sent your prompt. The answer will be there."
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     p = parameters or {}
     app = _app(p.get("app"))
+    action = str(p.get("action") or "new").strip().lower()
     prompt = str(p.get("prompt") or "").strip()
     if app is None:
         return "I can type into the Claude or ChatGPT app. Which one?"
-    if not prompt:
+    if action not in ("new", "open", "list"):
+        action = "new"
+    if action == "new" and not prompt:
         return "What should I ask?"
     if len(prompt) > PROMPT_MAX:
         return f"That prompt is too long to type in ({len(prompt)} characters; the limit is {PROMPT_MAX})."
     try:
-        out = _to_claude(prompt) if app == "claude" else _to_chatgpt(prompt)
+        if action == "list":
+            titles = list(dict.fromkeys(_chats(app)))
+            out = (f"Chats in the {_NAMES[app]} sidebar: " + "; ".join(titles[:15]) + "."
+                   if titles else f"I can't see any chats in the {_NAMES[app]} sidebar.")
+        elif action == "open":
+            out = _do_open(app, str(p.get("chat") or ""), prompt)
+        else:
+            out = _to_claude(prompt) if app == "claude" else _to_chatgpt(prompt)
     except Exception as e:
-        out = ("Not sent: " if app == "chatgpt" else "") + f"I couldn't reach the {app} app ({e})."
+        out = ("Not sent: " if (app == "chatgpt" and prompt) else "") + \
+              f"I couldn't reach the {_NAMES[app]} app ({e})."
     if player is not None:
         try:
             player.write_log(f"SYS: {out}")
