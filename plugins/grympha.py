@@ -310,6 +310,8 @@ def _report(player):
 
 
 def _quant(con, name, days, player):
+    if not str(name or "").strip():
+        return "Which strategy should I backtest? Name a Live Test agent, for example 'VIP clone' or 'B6 guide'."
     found = _match(con, name)
     sids = sorted({r["strategy_id"] for r in found})
     if not sids:

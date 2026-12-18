@@ -141,6 +141,10 @@ check("quant_runs_registered_strategy", calls[-1][2:5] == ["--registered", "--st
 check("quant_caps_days", "365" in calls[-1], calls[-1])
 out = run(action="quant", name="nothing like this")
 check("quant_unknown_strategy", "no agent" in out.lower(), out)
+n_calls = len(calls)
+out = run(action="quant")
+check("quant_no_name_asks_which", "which" in out.lower() and "none" not in out.lower()
+      and len(calls) == n_calls, out)
 
 os.environ["GRYMPHA_DIR"] = str(tmp / "missing")
 out = run(action="trades", period="today")
