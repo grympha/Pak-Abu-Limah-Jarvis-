@@ -582,33 +582,9 @@ class AppearanceOverlay(QFrame):
             grid.addWidget(w, rowi[0], 1)
             rowi[0] += 1
 
-        self._centre = _Seg((("keris", "KERIS"), ("pendekar", "PENDEKAR"), ("deck", "ARC CORE"),
-                             ("core", "REACTOR"), ("face", "FACE")), centre)
-        self._centre.picked.connect(self.centre_picked.emit)
-        row("CENTRE", self._centre)
-
-        sw_box = QWidget()
-        sw = QHBoxLayout(sw_box)
-        sw.setContentsMargins(0, 0, 0, 0)
-        sw.setSpacing(2)
+        # PAK ABU: Centre, Colour, Panels and Background are no longer offered
+        # here; the KL screen sets its own emblem, colours and backdrop.
         self._swatches = []
-        for name, hx in ACCENTS:
-            s = _Swatch(name, hx)
-            s.clicked.connect(lambda _c=False, h=hx: self._pick_accent(h))
-            sw.addWidget(s)
-            self._swatches.append(s)
-        more = QPushButton("CUSTOM…")
-        more.setFixedHeight(26)
-        more.setCursor(Qt.CursorShape.PointingHandCursor)
-        more.setFont(px_font(9, QFont.Weight.DemiBold, spacing=1.2))
-        more.setStyleSheet(f"QPushButton {{ color: {C.TEXT_DIM}; background: transparent;"
-                           f" border: 1px solid {C.BORDER_A}; padding: 0 8px; }}"
-                           f"QPushButton:hover {{ color: {C.WHITE}; border-color: {C.PRI}; }}")
-        more.clicked.connect(self.custom_colour.emit)
-        sw.addStretch()
-        sw.addWidget(more)
-        row("COLOUR", sw_box)
-        self._mark_accent(accent)
 
         def seg(key, options, label):
             s = _Seg(options, LOOK.get(key))
@@ -616,7 +592,6 @@ class AppearanceOverlay(QFrame):
             row(label, s)
             return s
 
-        seg("panels", (("kl", "KL"), ("rumah", "RUMAH KAYU"), ("hud", "HUD"), ("classic", "CLASSIC")), "PANELS")
         # PAK ABU: night/day colours for Rumah Kayu, and the window language
         from gui.rumah import tr as _tr
         from gui.rumah_theme import language as _language
@@ -628,58 +603,10 @@ class AppearanceOverlay(QFrame):
         self._persona = _Seg((("pakabu", "PAK ABU"), ("limah", "LIMAH")), _persona())
         self._persona.picked.connect(self.persona_picked.emit)
         row(_tr("rumah.look.persona"), self._persona)
-        seg("backdrop", (("songket", "SONGKET"), ("grid", "GRID"), ("hex", "HEX"), ("stars", "STARS"), ("plain", "PLAIN")),
-            "BACKGROUND")
         seg("motion", (("full", "FULL"), ("calm", "CALM"), ("off", "STILL")), "MOTION")
 
-        def slider(key, label):
-            s = QSlider(Qt.Orientation.Horizontal)
-            s.setRange(0, 100)
-            s.setValue(int(LOOK.get(key, 50)))
-            s.setStyleSheet(
-                f"QSlider::groove:horizontal {{ height: 2px; background: {C.BORDER_A}; }}"
-                f"QSlider::sub-page:horizontal {{ background: {C.PRI}; }}"
-                f"QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -6px 0;"
-                f" background: {C.BG}; border: 2px solid {C.PRI}; border-radius: 7px; }}")
-            s.valueChanged.connect(lambda v, k=key: self._set(k, int(v), save=False))
-            s.sliderReleased.connect(lambda k=key, w=s: self._set(k, int(w.value())))
-            row(label, s)
-            return s
-
-        slider("glow", "GLOW")
-        slider("glass", "PANEL GLASS")
-
-        def toggles(pairs, label, getter, setter):
-            box = QWidget()
-            h = QHBoxLayout(box)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(4)
-            for key, text in pairs:
-                b = QPushButton(text)
-                b.setCheckable(True)
-                b.setChecked(getter(key))
-                b.setFixedHeight(28)
-                b.setCursor(Qt.CursorShape.PointingHandCursor)
-                b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-                b.setFont(px_font(9, QFont.Weight.DemiBold, spacing=1.0))
-
-                def paint(btn=b):
-                    on = btn.isChecked()
-                    btn.setStyleSheet(
-                        f"QPushButton {{ background: {C.PRI_GHO if on else 'transparent'};"
-                        f" color: {C.WHITE if on else C.TEXT_DIM};"
-                        f" border: 1px solid {C.PRI if on else C.BORDER_A}; }}"
-                        f"QPushButton:hover {{ border-color: {C.PRI}; }}")
-                paint()
-                b.toggled.connect(lambda on, k=key, fn=paint: (fn(), setter(k, on)))
-                h.addWidget(b, 1)
-            row(label, box)
-
-        toggles((("parallax", "PARALLAX"), ("scanlines", "SCANLINES"), ("boot", "START-UP")),
-                "EFFECTS", lambda k: bool(LOOK.get(k, True)), self._set)
-        toggles((("systems", "SYSTEMS"), ("windows", "APPS"), ("network", "NETWORK"),
-                 ("status", "STATUS"), ("tasks", "TASKS")),
-                "PANELS SHOWN", LOOK.module_on, self._set_module)
+        # PAK ABU: Glow, Panel Glass, Effects and Panels Shown only changed the
+        # old HUD look, which the KL screen hides, so they are not offered.
         bl.addLayout(grid)
 
         foot = QHBoxLayout()
@@ -738,8 +665,6 @@ class AppearanceOverlay(QFrame):
         for k, v in UI_LOOK_DEFAULTS.items():
             LOOK[k] = dict(v) if isinstance(v, dict) else v
         LOOK.set("panels", LOOK["panels"])
-        self.centre_picked.emit("deck")
-        self.accent_picked.emit(ACCENTS[0][1])
         self.look_changed.emit("*")
         self._close(rebuild=True)
 

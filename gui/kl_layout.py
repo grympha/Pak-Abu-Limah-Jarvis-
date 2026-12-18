@@ -234,7 +234,7 @@ class KLDock(QWidget):
         for key, b in self._buttons:
             b.setText(tr(f"rumah.dock.{key}"))
             b.setStyleSheet(
-                f"QPushButton {{ color: {C.TEXT}; background: rgba(4,26,32,0.66); border: 1px solid {C.BORDER_B};"
+                f"QPushButton {{ color: {C.TEXT}; background: rgba(4,26,32,0.9); border: 1px solid {C.BORDER_B};"
                 f" border-radius: 4px; padding: 2px 8px; }}"
                 f"QPushButton:hover {{ border-color: {C.PRI}; color: {C.WHITE}; }}"
                 f"QPushButton:focus {{ border: 2px solid {C.PRI}; }}")
@@ -278,20 +278,32 @@ class KLOverlay(QObject):
         self.chat.setGeometry(W - cw - 22, 22, cw, max(200, H - 300))
         self.hello.setGeometry(26, 18, max(200, W - cw - 70), 112)
         tw = int(min(290, max(220, W * .24)))
-        self.today.setGeometry(22, 140, tw, 196)
-        left = 20
-        if self.stairs is not None:
-            self.stairs.setGeometry(22, 140 + 196 + 12, tw, self.stairs.sizeHint().height())
-        if self.lang is not None:                       # EN | BM under the settings buttons
-            y = (self.stairs.geometry().bottom() + 10) if self.stairs is not None else 140 + 196 + 12
-            ls = self.lang.sizeHint()
-            self.lang.setGeometry(22, y, ls.width(), ls.height())
         ah = max(56, self.ask.sizeHint().height())
+        ch = 34
+        band = H - ah - 16 - ch - 10                    # top of the chips row
+        # The left column (Today, the buttons, EN/BM) runs down from the top and
+        # the chips + ask bar up from the bottom. In a short city (the news panel
+        # open below it) they met: the buttons covered the chips and the ask bar.
+        # Then the bottom row moves right of the column, and if the column still
+        # does not fit, the Today card gives up height.
+        th = 196
+        sh = self.stairs.sizeHint().height() if self.stairs is not None else 0
+        ls = self.lang.sizeHint() if self.lang is not None else None
+        col = th + (12 + sh if self.stairs is not None else 0) + (10 + ls.height() if ls is not None else 0)
+        left = 20
+        if 140 + col > band - 8:
+            left = 22 + tw + 16
+            th = max(120, th - max(0, 140 + col - (H - 12)))
+        self.today.setGeometry(22, 140, tw, th)
+        if self.stairs is not None:
+            self.stairs.setGeometry(22, 140 + th + 12, tw, sh)
+        if self.lang is not None:                       # EN | BM under the settings buttons
+            y = (self.stairs.geometry().bottom() + 10) if self.stairs is not None else 140 + th + 12
+            self.lang.setGeometry(22, y, ls.width(), ls.height())
         aw = int(min(640, max(300, W - left - 40)))
         ax = max(left, (W - aw) // 2)
         aw = min(aw, W - ax - 20)
         self.ask.setGeometry(ax, H - ah - 16, aw, ah)
-        ch = 34
         self.chips.setGeometry(left, H - ah - 16 - ch - 10, W - left - 20, ch)
         self.chips.fit(W - left - 20)
         if hasattr(self.scene, "set_avoid"):          # names and tags stay out from under cards

@@ -333,6 +333,133 @@ def prefetch() -> None:
     threading.Thread(target=_work, daemon=True, name="audio-devices").start()
 
 
+# ── PAK ABU: devices that arrive while the app runs ──────────────────────────
+#
+# PortAudio reads the device list ONCE, when it starts, and never again. A
+# Bluetooth headset connected after Pak Abu started was simply not there: the
+# mic waited forever ("0 input devices") and the voice stayed on the speakers
+# until the app was restarted. rescan() restarts PortAudio so it reads the list
+# again. Restarting it closes every open stream, so it is only called while no
+# stream is open: before a session is (re)built, and while idle with no mic.
+# watch() notices the change in Windows itself (through pycaw, without touching
+# PortAudio) and asks main to rebuild the session.
+
+_pending = threading.Event()
+
+
+def mark_changed() -> None:
+    """The system's audio devices changed; rescan before the next open."""
+    _pending.set()
+
+
+def rescan() -> bool:
+    """Make PortAudio read the device list again and drop every cached answer.
+    Never raises. Call only when no stream is open."""
+    global _cache
+    _pending.clear()
+    with _cache_lock:
+        _cache = None
+    _probe_results.clear()
+    _chosen_api["input"] = _chosen_api["output"] = None
+    try:
+        import sounddevice as sd
+        sd._terminate()
+        sd._initialize()
+        print("[Audio] Devices changed — device list read again")
+        return True
+    except Exception as e:
+        print(f"[Audio] Could not re-read the device list: {e}")
+        return False
+
+
+def rescan_if_pending() -> bool:
+    """rescan() if a change was seen since the last one."""
+    if not _pending.is_set():
+        return False
+    return rescan()
+
+
+class ChangeGate:
+    """Says True once when a new set of devices has held for `settle` readings.
+    A Bluetooth link adds and drops endpoints for a second or two while it
+    connects; acting on every flicker would rebuild the session several times."""
+
+    def __init__(self, settle: int = 2):
+        self.settle = max(1, int(settle))
+        self.base = None
+        self.cand = None
+        self.count = 0
+
+    def feed(self, sig) -> bool:
+        if sig is None:                    # could not read the devices this time
+            return False
+        if self.base is None:
+            self.base = sig
+            return False
+        if sig == self.base:
+            self.cand, self.count = None, 0
+            return False
+        if sig == self.cand:
+            self.count += 1
+        else:
+            self.cand, self.count = sig, 1
+        if self.count >= self.settle:
+            self.base, self.cand, self.count = sig, None, 0
+            return True
+        return False
+
+
+def _signature():
+    """The active Windows audio endpoints and the two defaults, or None."""
+    try:
+        from pycaw.pycaw import AudioUtilities
+        ids = set()
+        for dev in AudioUtilities.GetAllDevices():
+            try:
+                if str(getattr(dev, "state", "")) == "AudioDeviceState.Active":
+                    ids.add(str(dev.id))
+            except Exception:
+                continue
+        for tag, getter in (("out", "GetSpeakers"), ("in", "GetMicrophone")):
+            try:
+                d = getattr(AudioUtilities, getter)()
+                # pycaw gives a wrapper (.id) for one and a raw COM pointer
+                # (.GetId()) for the other.
+                did = d.GetId() if hasattr(d, "GetId") else getattr(d, "id", "")
+                ids.add(f"default-{tag}:{did}")
+            except Exception:
+                pass                       # none of that kind plugged in
+        return frozenset(ids)
+    except Exception:
+        return None
+
+
+def watch(on_change, poll: float = 1.5) -> None:
+    """Watch Windows for audio devices coming and going, on a daemon thread.
+    On a settled change: mark_changed(), then on_change(). Windows only."""
+    if _platform_is() != "Windows":
+        return
+
+    def _work():
+        try:
+            import comtypes
+            comtypes.CoInitialize()
+        except Exception:
+            pass
+        gate = ChangeGate(settle=2)
+        while True:
+            try:
+                if gate.feed(_signature()):
+                    print("[Audio] A device was connected or removed")
+                    mark_changed()
+                    on_change()
+            except Exception as e:
+                print(f"[Audio] device watch: {e}")
+            time.sleep(poll)
+
+    threading.Thread(target=_work, daemon=True, name="audio-watch").start()
+
+
 def list_devices(kind: str, refresh: bool = False) -> list[str]:
     """Device names for 'input' or 'output'. Falls back to a synchronous query
     if the prefetch has not landed yet — correctness over the cache."""

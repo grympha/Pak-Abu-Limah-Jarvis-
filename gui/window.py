@@ -2437,7 +2437,7 @@ class MainWindow(QMainWindow):
         self._ctrl_btn.setToolTip("Controls — the everyday switches")
         self._ctrl_btn.clicked.connect(self._toggle_controls)
         b = dock.add_button(DockButton("look", "LOOK"))
-        b.setToolTip("Appearance — colour, centre, panels, motion")
+        b.setToolTip("Appearance — day/night, language, voice, motion")
         b.clicked.connect(self._open_appearance)
         b = dock.add_button(DockButton("plug", "PLUGINS"))
         b.setToolTip("Plugins")

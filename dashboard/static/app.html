@@ -3,145 +3,188 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#160d07">
+  <meta name="theme-color" content="#04161d">
   <title>__NAME__ · Pak Abu</title>
   <style>
-    /* PAK ABU: Rumah Kayu - dark teak, gold trim, teal gem, like the desktop window */
+    /* PAK ABU: the KL city screen, like the desktop window - teal glass over the night skyline */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg:#160d07; --line:#5a3b1c; --line2:#3c2812; --gold:#e2b05a; --gold2:#f6d58c; --golddim:#8a6630;
-      --teal:#3fc7b0; --cream:#f3e3c3; --dim:#a8916b; --red:#e0606a; --green:#3fc7b0;
+      --bg:#04161d; --panel:#0a2c33; --dark:#021015; --line:#123c40; --line2:#1c5c58; --jade:#4fe3d0; --jadedim:#2f9c8f;
+      --gold:#f0b84a; --text:#e9f4f2; --dim:#8fb3ae; --med:#c3dcd8; --red:#e5484d; --green:#4fe3d0; --sky:#9fd0ff;
       --f:'Bahnschrift','Segoe UI','SF Pro Display','Helvetica Neue','Noto Sans',sans-serif;
     }
     html, body {
-      height: 100%; color: var(--cream); font-family: var(--f);
-      background:
-        radial-gradient(ellipse at 50% 70%, #3b260f 0%, transparent 55%),
-        repeating-linear-gradient(90deg, #1a0f08 0 3px, #1d1209 3px 7px, #180e07 7px 12px),
-        var(--bg);
+      height: 100%; color: var(--text); font-family: var(--f);
+      background: radial-gradient(ellipse at 78% 6%, #1d4f5655 0%, transparent 45%),
+                  linear-gradient(180deg, #0a2a33 0%, var(--bg) 55%, var(--dark) 100%);
       display: flex; flex-direction: column; overflow: hidden;
     }
     body > * { width: 100%; max-width: 640px; margin-left: auto; margin-right: auto; }
+    .stars { position: fixed; inset: 0 0 40% 0; pointer-events: none; z-index: 0; opacity: .8; max-width: none;
+      background-image: radial-gradient(1px 1px at 24px 38px, #fff 50%, transparent), radial-gradient(1px 1px at 120px 90px, #cfe 50%, transparent),
+        radial-gradient(1.4px 1.4px at 190px 20px, #fff 50%, transparent), radial-gradient(1px 1px at 70px 150px, #bdf 50%, transparent),
+        radial-gradient(1px 1px at 160px 130px, #fff 50%, transparent);
+      background-size: 220px 180px; }
+    .moon { position: fixed; top: 18px; right: 18px; width: 26px !important; height: 26px; border-radius: 50%; z-index: 0;
+            box-shadow: inset 8px -4px 0 0 #f6e7b0; filter: drop-shadow(0 0 14px #f6e7b088); transform: rotate(-20deg); }
+    .city { position: fixed; left: 0; bottom: 0; width: 100% !important; max-width: none; height: 44vh; z-index: 0; pointer-events: none; }
+    .beacon { animation: beacon 2.2s ease-in-out infinite; }
+    @keyframes beacon { 50% { opacity: .25; } }
+    body > :not(.stars):not(.moon):not(.city):not(#toast) { position: relative; z-index: 1; }
 
-    /* ── ROOF + STATUS ── */
-    .roof { position: relative; height: 74px; flex: none; }
-    .roof svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .brand { position: absolute; left: 0; right: 0; top: 4px; text-align: center; }
-    .brand b { font-weight: 600; letter-spacing: 9px; font-size: 22px; color: var(--gold2); text-transform: uppercase; }
-    .brand small { display: block; font-size: 9px; letter-spacing: 4px; color: var(--dim); margin-top: 2px; }
-    header { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px 2px; font-size: 11px; letter-spacing: 1px; }
+    /* ── GREETING + STATUS (the desktop's top-left block) ── */
+    .top { flex: none; padding: 14px 56px 0 16px; }
+    .role { color: var(--jade); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .role::before { content: ""; display: inline-block; width: 7px; height: 7px; background: var(--gold);
+                    transform: rotate(45deg); margin-right: 8px; vertical-align: 1px; }
+    .hello { font-weight: 300; font-size: clamp(20px, 7vw, 30px); line-height: 1.15; margin-top: 4px; text-shadow: 0 2px 12px #000a;
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .when { font-size: 13px; color: var(--med); margin-top: 3px; }
+    header { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 16px 0; font-size: 11px; letter-spacing: 1px; white-space: nowrap; }
     .pill { display: flex; align-items: center; gap: 6px; color: var(--dim); text-transform: uppercase; font-weight: 600; }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--golddim); }
-    .pill.on { color: var(--teal); }
-    .pill.on .dot { background: var(--teal); box-shadow: 0 0 8px var(--teal); animation: blink 2s infinite; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--jadedim); opacity: .6; }
+    .pill.on { color: var(--jade); }
+    .pill.on .dot { background: var(--jade); opacity: 1; box-shadow: 0 0 8px var(--jade); animation: blink 2s infinite; }
     @keyframes blink { 50% { opacity: .4; } }
     .spacer { flex: 1; }
     .enc-badge { display: none; font-weight: 600; }
-    .enc-badge.on  { display: block; color: var(--teal); }
+    .enc-badge.on  { display: block; color: var(--jade); }
     .enc-badge.off { display: block; color: var(--red); }
-    .spk { background: none; border: 1px solid var(--golddim); border-radius: 6px; color: var(--gold2);
+    .spk { background: none; border: 1px solid var(--jadedim); color: var(--text);
            font-size: 13px; line-height: 1; padding: 3px 7px; cursor: pointer; }
     .spk.off { color: var(--dim); opacity: .7; }
-    .lang { display: flex; border: 1px solid var(--golddim); border-radius: 6px; overflow: hidden; }
+    .lang { display: flex; border: 1px solid var(--jadedim); }
     .lang button { background: none; border: none; font: inherit; padding: 3px 8px; color: var(--dim); }
-    .lang button.on { background: var(--gold); color: #2a1806; }
+    .lang button.on { background: var(--jade); color: var(--dark); font-weight: 600; }
+
+    /* ── CONVERSATION: the desktop's cut-corner teal glass card ── */
+    .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 12px;
+             width: calc(100% - 24px); max-width: 616px;
+             background: linear-gradient(180deg, #0a2c33c4, #021015b0);
+             clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+             box-shadow: inset 0 0 0 1px #4fe3d073; }
+    .panel::after { content: ""; position: absolute; top: 6px; right: -3px; width: 20px; height: 1px;
+                    background: #4fe3d073; transform: rotate(45deg); }
+    .panel-h { flex: none; display: flex; justify-content: space-between; padding: 12px 16px 0;
+               font-size: 9px; letter-spacing: 3px; color: var(--jade); font-weight: 600; }
+    .panel-h span:last-child { letter-spacing: 1px; color: var(--dim); font-weight: 400; }
 
     /* ── FEED ── */
-    main { flex: 1; overflow-y: auto; padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 10px;
-           -webkit-mask-image: linear-gradient(transparent, #000 18px); mask-image: linear-gradient(transparent, #000 18px); }
+    main { flex: 1; overflow-y: auto; padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 10px;
+           -webkit-mask-image: linear-gradient(transparent, #000 14px); mask-image: linear-gradient(transparent, #000 14px); }
     main::-webkit-scrollbar { width: 3px; }
-    main::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
-    .msg { max-width: 84%; padding: 10px 13px; border-radius: 14px; font-size: 14px; line-height: 1.5;
+    main::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
+    .msg { max-width: 86%; padding: 9px 12px; font-size: 14px; line-height: 1.5;
            white-space: pre-wrap; overflow-wrap: anywhere; animation: pop 0.18s ease; }
     @keyframes pop { from { opacity: 0; transform: translateY(4px); } }
-    .msg-j   { align-self: flex-start; background: #1d120acc; border: 1px solid var(--line2); border-bottom-left-radius: 4px; }
-    .msg-u   { align-self: flex-end; background: #3a2410; border: 1px solid var(--line); border-bottom-right-radius: 4px; }
+    .msg-j   { align-self: flex-start; background: #0c3438cc; border-left: 2px solid var(--jade); }
+    .msg-u   { align-self: flex-end; background: #123c40; border-right: 2px solid var(--gold); }
     .msg-sys { align-self: center; font-size: 11px; color: var(--dim); padding: 2px 0; background: transparent; border: none; letter-spacing: .3px; text-align: center; }
-    .lbl { font-size: 10px; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 3px; }
-    .msg-j .lbl { color: var(--gold); }
+    .lbl { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 3px; font-weight: 600; }
+    .msg-j .lbl { color: var(--jade); }
     .msg-u .lbl { display: none; }
+    .empty { margin: auto; text-align: center; color: var(--dim); font-size: 13px; line-height: 1.6; padding: 0 20px; }
 
     /* ── FILE CARD ── */
-    .msg-file { align-self: flex-end; background: #1d120a; border: 1px solid var(--line); border-radius: 14px;
-                border-bottom-right-radius: 4px; padding: 11px 14px; display: flex; align-items: center; gap: 12px;
+    .msg-file { align-self: flex-end; background: #0c3438; border: 1px solid var(--line2); padding: 11px 14px; display: flex; align-items: center; gap: 12px;
                 max-width: 84%; animation: pop 0.18s ease; }
     .fc-icon { font-size: 26px; flex-shrink: 0; }
     .fc-meta { flex: 1; min-width: 0; }
-    .fc-lbl  { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
+    .fc-lbl  { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--jade); margin-bottom: 4px; }
     .fc-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .fc-size { font-size: 11px; color: var(--dim); margin-top: 2px; }
     .fc-bar-wrap { height: 3px; background: var(--line2); border-radius: 2px; margin-top: 7px; overflow: hidden; }
-    .fc-bar { height: 100%; width: 0%; background: var(--gold); border-radius: 2px; transition: width 0.12s linear; }
+    .fc-bar { height: 100%; width: 0%; background: var(--jade); border-radius: 2px; transition: width 0.12s linear; }
     .fc-status { font-size: 10px; font-weight: 700; letter-spacing: 1px; flex-shrink: 0; color: var(--dim); }
-    .fc-status.done { color: var(--teal); }
+    .fc-status.done { color: var(--jade); }
     .fc-status.err  { color: var(--red); }
-    .fc-dl { display: block; margin-top: 6px; font-size: 12px; color: var(--gold2); text-decoration: none; font-weight: 600; }
+    .fc-dl { display: block; margin-top: 6px; font-size: 12px; color: var(--jade); text-decoration: none; font-weight: 600; }
 
-    /* ── THE BIG MIC ── */
-    .stage { flex: none; display: flex; flex-direction: column; align-items: center; padding: 2px 0 8px; }
-    .state { font-size: 11px; letter-spacing: 6px; color: var(--dim); margin: 4px 0 18px; text-transform: uppercase; }
-    .state::before { content: "[ "; color: var(--golddim); } .state::after { content: " ]"; color: var(--golddim); }
-    .state.live { color: var(--teal); }
-    #mic-btn { position: relative; width: 104px; height: 104px; border-radius: 50%; border: none; background: none;
+    /* ── THE MIC: the desktop's status orb, with its gold talk button ── */
+    .stage { flex: none; display: flex; flex-direction: column; align-items: center; padding: 12px 0 8px; }
+    .state { font-size: 12px; letter-spacing: .5px; color: var(--jade); margin: 0 0 16px; font-weight: 600;
+             text-shadow: 0 1px 8px #000; }
+    .state.live { color: var(--gold); }
+    #mic-btn { position: relative; width: 88px; height: 88px; border-radius: 50%; border: none; background: none;
                cursor: pointer; -webkit-tap-highlight-color: transparent; }
-    #mic-btn .ring  { position: absolute; inset: -14px; border-radius: 50%; border: 1.5px dashed #3fc7b077; animation: spin 18s linear infinite; }
-    #mic-btn .ring2 { position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--gold); opacity: 0; }
+    #mic-btn::before { content: ""; position: absolute; top: 50%; left: -96px; right: -96px; height: 2px; transform: translateY(-50%);
+                       background: linear-gradient(90deg, transparent, #4fe3d0cc 30%, #4fe3d0cc 70%, transparent); z-index: -1; }
+    #mic-btn .ring  { position: absolute; inset: -12px; border-radius: 50%; border: 1.5px dashed #4fe3d099; animation: spin 18s linear infinite;
+                      background: radial-gradient(circle, #4fe3d022, transparent 70%); }
+    #mic-btn .ring2 { position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--jade); opacity: 0; }
     #mic-btn .disc  { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-                      background: radial-gradient(circle at 38% 30%, #fff3c4, var(--gold) 45%, #9c6a26 100%);
-                      box-shadow: inset 0 -6px 14px #6b420f, 0 8px 26px #000a; transition: transform .1s; }
+                      background: radial-gradient(circle at 38% 30%, #ffe7ad, var(--gold) 50%, #a8741f 100%);
+                      box-shadow: inset 0 -5px 12px #7a5212, 0 0 22px #4fe3d055, 0 8px 22px #000a; transition: transform .1s; }
     #mic-btn:active .disc { transform: scale(.96); }
+    #mic-btn:focus-visible { outline: 2px solid var(--jade); outline-offset: 16px; }
     #mic-btn.recording .ring2 { animation: pulse 1.6s ease-in-out infinite; }
-    #mic-btn.recording .ring  { border-color: var(--teal); animation-duration: 6s; }
+    #mic-btn.recording .ring  { border-color: var(--jade); animation-duration: 6s; }
     #mic-btn.unsupported { opacity: .35; cursor: not-allowed; }
-    .ico { width: 34px; height: 34px; fill: #3a1f08; }
-    .wave { display: none; gap: 4px; align-items: center; height: 40px; }
-    .wave i { width: 5px; border-radius: 3px; background: #3a1f08; animation: w .9s ease-in-out infinite; }
-    .wave i:nth-child(1){height:12px}.wave i:nth-child(2){height:26px;animation-delay:.15s}
-    .wave i:nth-child(3){height:38px;animation-delay:.3s}.wave i:nth-child(4){height:24px;animation-delay:.45s}
+    .ico { width: 30px; height: 30px; fill: #3a2606; }
+    .wave { display: none; gap: 4px; align-items: center; height: 36px; }
+    .wave i { width: 5px; border-radius: 3px; background: #3a2606; animation: w .9s ease-in-out infinite; }
+    .wave i:nth-child(1){height:12px}.wave i:nth-child(2){height:24px;animation-delay:.15s}
+    .wave i:nth-child(3){height:34px;animation-delay:.3s}.wave i:nth-child(4){height:22px;animation-delay:.45s}
     .wave i:nth-child(5){height:14px;animation-delay:.6s}
     #mic-btn.recording .wave { display: flex; } #mic-btn.recording .ico { display: none; }
     @keyframes w { 50% { transform: scaleY(.4); } } @keyframes spin { to { transform: rotate(360deg); } }
     @keyframes pulse { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(1.25); opacity: 0; } }
-    .hint { font-size: 11px; color: var(--dim); margin-top: 14px; }
-    @media (max-height: 640px) { #mic-btn { width: 80px; height: 80px; } .state { margin-bottom: 14px; } .hint { display: none; } }
-    @media (prefers-reduced-motion: reduce) { #mic-btn .ring, #mic-btn .ring2, .wave i { animation: none !important; } }
+    .hint { font-size: 11px; color: var(--dim); margin-top: 14px; text-shadow: 0 1px 6px #000; }
+    @media (max-height: 700px) { .hello { font-size: clamp(20px, 6.4vw, 24px); } .when { display: none; } }
+    @media (max-height: 640px) { #mic-btn { width: 68px; height: 68px; } .state { margin-bottom: 12px; } .hint { display: none; } }
+    @media (prefers-reduced-motion: reduce) { #mic-btn .ring, #mic-btn .ring2, .wave i, .beacon { animation: none !important; } }
 
-    /* ── QUICK ASKS + TYPE BAR ── */
-    .chips { flex: none; display: flex; gap: 8px; padding: 0 14px 8px; overflow-x: auto; scrollbar-width: none; }
+    /* ── QUICK ASKS + ASK BAR ── */
+    .chips { flex: none; display: flex; gap: 8px; padding: 0 16px 10px; overflow-x: auto; scrollbar-width: none;
+             -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
     .chips::-webkit-scrollbar { display: none; }
-    .chip { white-space: nowrap; border: 1px solid var(--line); border-radius: 20px; padding: 7px 12px; font: 12px var(--f);
-            color: var(--gold2); background: #1d120a; cursor: pointer; }
-    .chip:active { background: #3a2410; }
+    .chip { white-space: nowrap; border: 1px solid #4fe3d0aa; padding: 7px 11px; font: 12px var(--f);
+            color: var(--text); background: #021015cc; cursor: pointer; }
+    .chip:active { background: #0c3438; }
+    .chip:last-child { margin-right: 28px; }
     footer { flex: none; display: flex; gap: 6px; align-items: center; margin: 0 auto 12px; width: calc(100% - 24px);
-             max-width: 616px; padding: 5px 5px 5px 6px; border: 1px solid var(--line); border-radius: 26px; background: #1b1009;
+             max-width: 616px; padding: 5px 5px 5px 6px; border: 1px solid var(--line2); border-radius: 26px; background: #06232ae6;
              margin-bottom: max(12px, env(safe-area-inset-bottom)); }
-    #inp { flex: 1; min-width: 0; background: none; border: none; color: var(--cream); font: 15px var(--f); outline: none; padding: 8px 4px; }
-    #inp::placeholder { color: #7d6a4c; }
+    #inp { flex: 1; min-width: 0; background: none; border: none; color: var(--text); font: 15px var(--f); outline: none; padding: 8px 4px; }
+    #inp::placeholder { color: var(--dim); }
     .ib { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-          color: var(--gold); font-size: 18px; border: none; background: none; cursor: pointer; flex-shrink: 0; }
-    .btn-send { background: var(--gold); color: #2a1806; }
-    .btn-wake { display: none; border: 1px solid var(--teal); color: var(--teal); background: none; border-radius: 6px;
+          color: var(--jade); font-size: 18px; border: none; background: none; cursor: pointer; flex-shrink: 0; }
+    .btn-send { background: var(--gold); color: #3a2606; }
+    .btn-wake { display: none; border: 1px solid var(--jade); color: var(--jade); background: none;
                 font: 600 10px var(--f); letter-spacing: 1.5px; padding: 3px 8px; cursor: pointer; }
     .btn-wake.show { display: block; }
 
     /* ── TOAST ── */
-    #toast { position: fixed; top: 84px; left: 50%; transform: translateX(-50%) translateY(-8px); width: auto;
-             background: #1d120a; border: 1px solid var(--gold); color: var(--gold2); font-size: 12px; letter-spacing: 1px;
+    #toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%) translateY(-8px); width: auto;
+             background: #06232a; border: 1px solid var(--jade); color: var(--text); font-size: 12px; letter-spacing: 1px;
              padding: 7px 18px; border-radius: 99px; opacity: 0; transition: opacity .22s, transform .22s;
              pointer-events: none; white-space: nowrap; z-index: 5; }
     #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   </style>
 </head>
-<body data-emblem="__EMBLEM__">
+<body data-emblem="__EMBLEM__" data-name="__NAME__" data-user="__USER__">
   <div id="toast"></div>
-  <div class="roof">
-    <svg viewBox="0 0 390 74" preserveAspectRatio="none">
-      <path d="M0 68 L195 52 L390 68" fill="none" stroke="#e2b05a" stroke-width="2"/>
-      <path d="M188 46 L195 53 L202 46" fill="none" stroke="#e2b05a" stroke-width="2"/>
-      <g stroke="#5a3b1c"><line x1="195" y1="53" x2="120" y2="68"/><line x1="195" y1="53" x2="270" y2="68"/></g>
-      <line x1="0" y1="71" x2="390" y2="71" stroke="#5a3b1c"/>
+  <div class="stars"></div><div class="moon"></div>
+  <svg id="city" class="city" viewBox="0 0 390 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+        <pattern id="win" width="4" height="5" patternUnits="userSpaceOnUse"><rect width="1.2" height="1.6" fill="#4fe3d0" opacity=".55"/></pattern>
+        <pattern id="winG" width="7" height="9" patternUnits="userSpaceOnUse"><rect x="3" y="2" width="1.2" height="1.6" fill="#f0b84a" opacity=".7"/></pattern>
+        <linearGradient id="fog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#04161d" stop-opacity="0"/><stop offset="1" stop-color="#04161d"/></linearGradient>
+      </defs>
+      <g fill="#06232a" stroke="#123c40" stroke-width=".6" opacity=".7"><rect x="-4" y="191" width="24" height="49"/><rect x="24" y="196" width="15" height="44"/><rect x="40" y="163" width="25" height="77"/><rect x="66" y="187" width="30" height="53"/><rect x="97" y="173" width="16" height="67"/><rect x="117" y="185" width="16" height="55"/><rect x="134" y="197" width="27" height="43"/><rect x="162" y="160" width="21" height="80"/><rect x="184" y="197" width="26" height="43"/><rect x="212" y="165" width="15" height="75"/><rect x="229" y="174" width="23" height="66"/><rect x="254" y="164" width="17" height="76"/><rect x="274" y="194" width="19" height="46"/><rect x="295" y="194" width="25" height="46"/><rect x="321" y="161" width="15" height="79"/><rect x="338" y="157" width="29" height="83"/><rect x="371" y="171" width="24" height="69"/></g>
+      <g fill="url(#win)" opacity=".25"><rect x="-4" y="191" width="24" height="49"/><rect x="24" y="196" width="15" height="44"/><rect x="40" y="163" width="25" height="77"/><rect x="66" y="187" width="30" height="53"/><rect x="97" y="173" width="16" height="67"/><rect x="117" y="185" width="16" height="55"/><rect x="134" y="197" width="27" height="43"/><rect x="162" y="160" width="21" height="80"/><rect x="184" y="197" width="26" height="43"/><rect x="212" y="165" width="15" height="75"/><rect x="229" y="174" width="23" height="66"/><rect x="254" y="164" width="17" height="76"/><rect x="274" y="194" width="19" height="46"/><rect x="295" y="194" width="25" height="46"/><rect x="321" y="161" width="15" height="79"/><rect x="338" y="157" width="29" height="83"/><rect x="371" y="171" width="24" height="69"/></g>
+      <g fill="#05202a" stroke="#2a8a80" stroke-width=".8"><polygon points="185.0,240.0 185.0,92.0 186.5,92.0 186.5,74.0 188.0,74.0 188.0,60.0 190.0,60.0 190.0,50.0 192.0,50.0 192.0,42.0 194.0,42.0 194.0,36.0 196.0,8.0 198.0,36.0 198.0,42.0 200.0,42.0 200.0,50.0 202.0,50.0 202.0,60.0 204.0,60.0 204.0,74.0 205.5,74.0 205.5,92.0 207.0,92.0 207.0,240.0"/><polygon points="217.0,240.0 217.0,92.0 218.5,92.0 218.5,74.0 220.0,74.0 220.0,60.0 222.0,60.0 222.0,50.0 224.0,50.0 224.0,42.0 226.0,42.0 226.0,36.0 228.0,8.0 230.0,36.0 230.0,42.0 232.0,42.0 232.0,50.0 234.0,50.0 234.0,60.0 236.0,60.0 236.0,74.0 237.5,74.0 237.5,92.0 239.0,92.0 239.0,240.0"/><rect x="207" y="128" width="10" height="3"/><polygon points="306.0,240.0 306.0,110.0 308.0,110.0 308.0,80.0 311.0,80.0 311.0,52.0 314.0,52.0 314.0,30.0 318.0,0.0 322.0,30.0 322.0,52.0 325.0,52.0 325.0,80.0 328.0,80.0 328.0,110.0 330.0,110.0 330.0,240.0"/><rect x="92" y="96" width="6" height="144"/><path d="M84 96 Q95 78 106 96 Q95 102 84 96Z"/><rect x="94" y="54" width="2" height="30"/><polygon points="131.0,240.0 131.0,118.0 134.0,118.0 134.0,104.0 140.0,96.0 146.0,104.0 146.0,118.0 149.0,118.0 149.0,240.0"/><polygon points="254.0,240.0 254.0,104.0 257.0,104.0 257.0,90.0 262.0,82.0 267.0,90.0 267.0,104.0 270.0,104.0 270.0,240.0"/><polygon points="348.0,240.0 348.0,128.0 351.0,128.0 351.0,114.0 358.0,106.0 365.0,114.0 365.0,128.0 368.0,128.0 368.0,240.0"/><polygon points="30.0,240.0 30.0,132.0 33.0,132.0 33.0,118.0 40.0,110.0 47.0,118.0 47.0,132.0 50.0,132.0 50.0,240.0"/></g>
+      <g fill="url(#win)" opacity=".5"><polygon points="185.0,240.0 185.0,92.0 186.5,92.0 186.5,74.0 188.0,74.0 188.0,60.0 190.0,60.0 190.0,50.0 192.0,50.0 192.0,42.0 194.0,42.0 194.0,36.0 196.0,8.0 198.0,36.0 198.0,42.0 200.0,42.0 200.0,50.0 202.0,50.0 202.0,60.0 204.0,60.0 204.0,74.0 205.5,74.0 205.5,92.0 207.0,92.0 207.0,240.0"/><polygon points="217.0,240.0 217.0,92.0 218.5,92.0 218.5,74.0 220.0,74.0 220.0,60.0 222.0,60.0 222.0,50.0 224.0,50.0 224.0,42.0 226.0,42.0 226.0,36.0 228.0,8.0 230.0,36.0 230.0,42.0 232.0,42.0 232.0,50.0 234.0,50.0 234.0,60.0 236.0,60.0 236.0,74.0 237.5,74.0 237.5,92.0 239.0,92.0 239.0,240.0"/><rect x="207" y="128" width="10" height="3"/><polygon points="306.0,240.0 306.0,110.0 308.0,110.0 308.0,80.0 311.0,80.0 311.0,52.0 314.0,52.0 314.0,30.0 318.0,0.0 322.0,30.0 322.0,52.0 325.0,52.0 325.0,80.0 328.0,80.0 328.0,110.0 330.0,110.0 330.0,240.0"/><rect x="92" y="96" width="6" height="144"/><path d="M84 96 Q95 78 106 96 Q95 102 84 96Z"/><rect x="94" y="54" width="2" height="30"/><polygon points="131.0,240.0 131.0,118.0 134.0,118.0 134.0,104.0 140.0,96.0 146.0,104.0 146.0,118.0 149.0,118.0 149.0,240.0"/><polygon points="254.0,240.0 254.0,104.0 257.0,104.0 257.0,90.0 262.0,82.0 267.0,90.0 267.0,104.0 270.0,104.0 270.0,240.0"/><polygon points="348.0,240.0 348.0,128.0 351.0,128.0 351.0,114.0 358.0,106.0 365.0,114.0 365.0,128.0 368.0,128.0 368.0,240.0"/><polygon points="30.0,240.0 30.0,132.0 33.0,132.0 33.0,118.0 40.0,110.0 47.0,118.0 47.0,132.0 50.0,132.0 50.0,240.0"/></g>
+      <g fill="url(#winG)"><polygon points="185.0,240.0 185.0,92.0 186.5,92.0 186.5,74.0 188.0,74.0 188.0,60.0 190.0,60.0 190.0,50.0 192.0,50.0 192.0,42.0 194.0,42.0 194.0,36.0 196.0,8.0 198.0,36.0 198.0,42.0 200.0,42.0 200.0,50.0 202.0,50.0 202.0,60.0 204.0,60.0 204.0,74.0 205.5,74.0 205.5,92.0 207.0,92.0 207.0,240.0"/><polygon points="217.0,240.0 217.0,92.0 218.5,92.0 218.5,74.0 220.0,74.0 220.0,60.0 222.0,60.0 222.0,50.0 224.0,50.0 224.0,42.0 226.0,42.0 226.0,36.0 228.0,8.0 230.0,36.0 230.0,42.0 232.0,42.0 232.0,50.0 234.0,50.0 234.0,60.0 236.0,60.0 236.0,74.0 237.5,74.0 237.5,92.0 239.0,92.0 239.0,240.0"/><rect x="207" y="128" width="10" height="3"/><polygon points="306.0,240.0 306.0,110.0 308.0,110.0 308.0,80.0 311.0,80.0 311.0,52.0 314.0,52.0 314.0,30.0 318.0,0.0 322.0,30.0 322.0,52.0 325.0,52.0 325.0,80.0 328.0,80.0 328.0,110.0 330.0,110.0 330.0,240.0"/><rect x="92" y="96" width="6" height="144"/><path d="M84 96 Q95 78 106 96 Q95 102 84 96Z"/><rect x="94" y="54" width="2" height="30"/><polygon points="131.0,240.0 131.0,118.0 134.0,118.0 134.0,104.0 140.0,96.0 146.0,104.0 146.0,118.0 149.0,118.0 149.0,240.0"/><polygon points="254.0,240.0 254.0,104.0 257.0,104.0 257.0,90.0 262.0,82.0 267.0,90.0 267.0,104.0 270.0,104.0 270.0,240.0"/><polygon points="348.0,240.0 348.0,128.0 351.0,128.0 351.0,114.0 358.0,106.0 365.0,114.0 365.0,128.0 368.0,128.0 368.0,240.0"/><polygon points="30.0,240.0 30.0,132.0 33.0,132.0 33.0,118.0 40.0,110.0 47.0,118.0 47.0,132.0 50.0,132.0 50.0,240.0"/></g>
+      <g fill="#04161d" stroke="#1c5c58" stroke-width=".7"><rect x="-6" y="199" width="29" height="41"/><rect x="26" y="174" width="23" height="66"/><rect x="52" y="182" width="20" height="58"/><rect x="76" y="187" width="34" height="53"/><rect x="114" y="200" width="32" height="40"/><rect x="152" y="211" width="20" height="29"/><rect x="178" y="208" width="31" height="32"/><rect x="213" y="187" width="22" height="53"/><rect x="240" y="176" width="19" height="64"/><rect x="261" y="197" width="28" height="43"/><rect x="293" y="181" width="33" height="59"/><rect x="331" y="213" width="20" height="27"/><rect x="355" y="174" width="33" height="66"/></g>
+      <g fill="url(#win)" opacity=".35"><rect x="-6" y="199" width="29" height="41"/><rect x="26" y="174" width="23" height="66"/><rect x="52" y="182" width="20" height="58"/><rect x="76" y="187" width="34" height="53"/><rect x="114" y="200" width="32" height="40"/><rect x="152" y="211" width="20" height="29"/><rect x="178" y="208" width="31" height="32"/><rect x="213" y="187" width="22" height="53"/><rect x="240" y="176" width="19" height="64"/><rect x="261" y="197" width="28" height="43"/><rect x="293" y="181" width="33" height="59"/><rect x="331" y="213" width="20" height="27"/><rect x="355" y="174" width="33" height="66"/></g>
+      <g class="beacon" fill="#ff5a5f"><circle cx="196" cy="8" r="1.6"/><circle cx="228" cy="8" r="1.6"/><circle cx="318" cy="1" r="1.6"/><circle cx="95" cy="52" r="1.6"/></g>
+      <rect y="180" width="390" height="60" fill="url(#fog)"/>
     </svg>
-    <div class="brand"><b>__NAME__</b><small>PAK ABU · REMOTE</small></div>
+  <div class="top">
+    <div class="role" id="role"></div>
+    <div class="hello" id="hello"></div>
+    <div class="when" id="when"></div>
   </div>
   <header>
     <div class="pill" id="pill"><span class="dot"></span><span id="st">Connecting</span></div>
@@ -151,7 +194,10 @@
     <button class="spk" id="spk-btn" onclick="toggleVoice()" aria-label="Voice on the phone">🔊</button>
     <div class="lang" id="lang"><button data-l="en">EN</button><button data-l="bm">BM</button></div>
   </header>
-  <main id="feed"></main>
+  <section class="panel">
+    <div class="panel-h"><span id="conv-h">CONVERSATION</span><span id="conv-d"></span></div>
+    <main id="feed"><div class="empty" id="empty"></div></main>
+  </section>
   <div class="stage">
     <div class="state" id="mic-state">TAP TO TALK</div>
     <button id="mic-btn" onclick="doMic()" title="Voice" aria-label="Voice">
@@ -171,7 +217,8 @@
     <button class="ib btn-send" onclick="doSend()" aria-label="Send">➤</button>
   </footer>
   <script>
-    const _NAME = document.querySelector('.brand b').textContent;   // filled in by the server
+    const _NAME = document.body.dataset.name;          // filled in by the server
+    const _USER = document.body.dataset.user || '';
 
     // ── Auth — bearer token ───────────────────────────────────────────────────
     const _authToken  = sessionStorage.getItem('jarvis_token');
@@ -330,7 +377,10 @@
       }
     }
 
+    function _clearEmpty() { const e = document.getElementById('empty'); if (e) e.remove(); }
+
     function append(speaker, text) {
+      _clearEmpty();
       const d = document.createElement('div');
       if (speaker === 'jarvis') {
         d.className = 'msg msg-j';
@@ -344,6 +394,7 @@
     }
 
     function sys(text) {
+      _clearEmpty();
       const d = document.createElement('div');
       d.className = 'msg msg-sys'; d.textContent = text;
       feed.appendChild(d); feed.scrollTop = feed.scrollHeight;
@@ -381,6 +432,7 @@
 
       // Create file card in feed
       const card = document.createElement('div');
+      _clearEmpty();
       card.className = 'msg-file';
       card.id = id;
       card.innerHTML = `
@@ -508,14 +560,20 @@
 
     // ── Words, EN / BM, and quick asks (PAK ABU) ─────────────────────────────
     const T = {
-      en: { tap: 'Tap to talk', live: 'Listening', stop: 'Tap to stop',
-            hint: 'Tap the gold button, then speak', type: 'Type to ',
-            chips: [['☀ Weather', "What's the weather today?"], ['📈 Trading', 'How is my trading today?'],
-                    ['🕌 Prayer', 'When is the next prayer?'], ['🖥 PC screen', "What's on my screen right now?"]] },
-      bm: { tap: 'Tekan untuk cakap', live: 'Mendengar', stop: 'Tekan untuk berhenti',
-            hint: 'Tekan butang emas, kemudian bercakap', type: 'Taip kepada ',
-            chips: [['☀ Cuaca', 'Bagaimana cuaca hari ini?'], ['📈 Trading', 'Bagaimana prestasi trading saya hari ini?'],
-                    ['🕌 Solat', 'Bila waktu solat seterusnya?'], ['🖥 Skrin PC', 'Apa yang ada di skrin saya sekarang?']] },
+      en: { tap: ' · ready to help', live: ' is listening…', stop: 'Tap to stop',
+            hint: 'Tap the gold button, then speak', type: 'Ask or tell ',
+            role: u => u ? `${u}'s personal assistant` : 'your personal assistant',
+            greet: ['Good morning', 'Good afternoon', 'Good afternoon', 'Good evening'],
+            conv: 'CONVERSATION', today: 'today', locale: 'en-GB',
+            empty: 'Ask by voice, type below, or tap a quick ask.',
+            chips: ['Summarise my day', 'Any new email?', 'When is the next prayer?', 'Traffic home', 'Malaysia news today'] },
+      bm: { tap: ' · sedia membantu', live: ' sedang mendengar…', stop: 'Tekan untuk berhenti',
+            hint: 'Tekan butang emas, kemudian bercakap', type: 'Tanya atau suruh ',
+            role: u => u ? `pembantu peribadi ${u}` : 'pembantu peribadi anda',
+            greet: ['Selamat pagi', 'Selamat tengah hari', 'Selamat petang', 'Selamat malam'],
+            conv: 'PERBUALAN', today: 'hari ini', locale: 'ms-MY',
+            empty: 'Tanya dengan suara, taip di bawah, atau tekan soalan pantas.',
+            chips: ['Ringkaskan hari saya', 'Ada emel baru?', 'Bila waktu solat seterusnya?', 'Trafik balik rumah', 'Berita Malaysia hari ini'] },
     };
     let L = localStorage.getItem('pakabu_lang') === 'bm' ? 'bm' : 'en';
     const micState = document.getElementById('mic-state');
@@ -524,12 +582,18 @@
       document.getElementById('mic-hint').textContent = w.hint;
       document.getElementById('inp').placeholder = w.type + _NAME + '…';
       const live = document.getElementById('mic-btn').classList.contains('recording');
-      micState.textContent = live ? w.live : w.tap;
+      micState.textContent = _NAME + (live ? w.live : w.tap);
+      document.getElementById('role').textContent = _NAME + ' · ' + w.role(_USER);
+      document.getElementById('conv-h').textContent = w.conv;
+      document.getElementById('conv-d').textContent = w.today;
+      const empty = document.getElementById('empty');
+      if (empty) empty.textContent = w.empty;
+      clock();
       const chips = document.getElementById('chips');
       chips.innerHTML = '';
-      for (const [label, ask] of w.chips) {
+      for (const ask of w.chips) {
         const b = document.createElement('button');
-        b.className = 'chip'; b.textContent = label;
+        b.className = 'chip'; b.textContent = ask;
         b.onclick = () => { document.getElementById('inp').value = ask; doSend(); };
         chips.appendChild(b);
       }
@@ -539,6 +603,17 @@
     document.querySelectorAll('#lang button').forEach(b => b.addEventListener('click', () => {
       L = b.dataset.l; localStorage.setItem('pakabu_lang', L); words();
     }));
+
+    // the greeting and the date, like the desktop's top-left block
+    function clock() {
+      const w = T[L], now = new Date(), h = now.getHours();
+      const g = (h >= 5 && h < 12) ? w.greet[0] : (h >= 12 && h < 15) ? w.greet[1] : (h >= 15 && h < 19) ? w.greet[2] : w.greet[3];
+      document.getElementById('hello').textContent = _USER ? `${g}, ${_USER}` : g;
+      const day = now.toLocaleDateString(w.locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const time = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+      document.getElementById('when').textContent = `${day} · ${time}`;
+    }
+    setInterval(clock, 30000);
 
     // ── Real-time Voice — PCM16 WebSocket → Gemini Live ──────────────────────
     const micBtn  = document.getElementById('mic-btn');
@@ -642,7 +717,7 @@
     function _micIdle() {
       micBtn.title     = T[L].tap;
       micBtn.classList.remove('recording');
-      micState.textContent = T[L].tap; micState.classList.remove('live');
+      micState.textContent = _NAME + T[L].tap; micState.classList.remove('live');
     }
 
     // Float32 PCM → resample to 16 kHz + convert to Int16
@@ -667,18 +742,18 @@
       const card = document.createElement('div');
       card.id = 'voice-setup';
       card.style.cssText = [
-        'align-self:stretch', 'background:#1d120a',
-        'border:1px solid #5a3b1c', 'border-radius:14px',
+        'align-self:stretch', 'background:#0c3438',
+        'border:1px solid #1c5c58',
         'padding:16px 18px', 'font-size:13px', 'line-height:1.8',
         'animation:pop 0.18s ease'
       ].join(';');
       card.innerHTML =
-        '<div style="font-weight:700;color:#e2b05a;letter-spacing:.5px;margin-bottom:10px">🎤 One-time voice setup</div>' +
-        '<ol style="padding-left:18px;color:#a8916b;margin:0;display:flex;flex-direction:column;gap:4px">' +
+        '<div style="font-weight:700;color:#4fe3d0;letter-spacing:.5px;margin-bottom:10px">🎤 One-time voice setup</div>' +
+        '<ol style="padding-left:18px;color:#8fb3ae;margin:0;display:flex;flex-direction:column;gap:4px">' +
         '<li>Open a new tab → go to <span style="background:rgba(255,255,255,0.07);padding:1px 6px;border-radius:4px;font-family:monospace;font-size:12px">chrome://flags</span></li>' +
-        '<li>Search: <strong style="color:#f3e3c3">Insecure origins treated as secure</strong></li>' +
+        '<li>Search: <strong style="color:#e9f4f2">Insecure origins treated as secure</strong></li>' +
         '<li>Paste this URL into the box:<br><span id="flags-url" style="background:rgba(255,255,255,0.07);padding:2px 8px;border-radius:4px;font-family:monospace;font-size:11px;user-select:all;cursor:pointer">' + esc(origin) + '</span></li>' +
-        '<li>Set to <strong style="color:#3fc7b0">Enabled</strong> → tap <strong style="color:#f3e3c3">Relaunch</strong></li>' +
+        '<li>Set to <strong style="color:#4fe3d0">Enabled</strong> → tap <strong style="color:#e9f4f2">Relaunch</strong></li>' +
         '<li>Return here and tap 🎤</li>' +
         '</ol>';
       feed.appendChild(card);
@@ -760,7 +835,7 @@
 
         micBtn.title     = T[L].stop;
         micBtn.classList.add('recording');
-        micState.textContent = T[L].live; micState.classList.add('live');
+        micState.textContent = _NAME + T[L].live; micState.classList.add('live');
         sys('Voice live — speak now');
         toast('🎤 Live');
       };

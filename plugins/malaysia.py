@@ -281,12 +281,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         fn = _ACTIONS.get(action)
         if fn is None:
             return "I can give prayer times, holidays, today's date, or save your area."
-        out = fn(p)
-        if player is not None:
-            try:
-                player.write_log(f"Pak Abu: {action} — done.")
-            except Exception:
-                pass
-        return out
+        # No "Pak Abu: today — done." log line: the window shows any
+        # "<name>: ..." line as the assistant speaking, so it appeared in the
+        # conversation as an English reply. The answer is spoken anyway.
+        return fn(p)
     except Exception as e:                                   # never raise
         return f"Sorry, that didn't work ({type(e).__name__})."

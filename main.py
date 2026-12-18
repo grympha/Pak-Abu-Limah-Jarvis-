@@ -106,6 +106,9 @@ async def _idle_until(mic_ready, woke: "asyncio.Event", poll: float = 5.0) -> st
 
 def _mic_ready() -> bool:
     """Can some microphone be opened right now? (Opened and closed at once.)"""
+    # PAK ABU: idle means no stream is open, so a headset connected since the
+    # last look can be found by reading the device list again.
+    audio_devices.rescan_if_pending()
     for dev in (audio_devices.resolve(get_input_device(), "input"), None):
         try:
             s = sd.InputStream(samplerate=16000, channels=1, dtype="int16", device=dev)
@@ -2898,6 +2901,10 @@ class JarvisLive:
         # Enumerate audio devices off-thread. The settings drawer must never pay
         # for host-API enumeration on the Qt thread.
         audio_devices.prefetch()
+        # PAK ABU: a Bluetooth headset connected (or dropped) while running
+        # rebuilds the session, keeping the conversation, so the mic and the
+        # voice move to it without restarting the app.
+        audio_devices.watch(self._on_audio_device_change)
 
         # Start dashboard (optional — needs: pip install fastapi "uvicorn[standard]" cryptography)
         try:
@@ -2914,6 +2921,9 @@ class JarvisLive:
         while True:
             try:
                 self._ensure_executor()
+                # PAK ABU: the last session's streams are closed now, so this is
+                # where a device change can be read in (see audio_devices.rescan).
+                await asyncio.to_thread(audio_devices.rescan_if_pending)
                 print("[JARVIS] Connecting...")
                 self.ui.set_state("THINKING")
                 # Pick the rung to open the conversation on. A model resting

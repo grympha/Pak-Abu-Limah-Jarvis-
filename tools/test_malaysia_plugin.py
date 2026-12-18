@@ -140,5 +140,14 @@ for junk in ({}, {"action": None}, {"action": 5}, {"action": "holidays", "days":
         ok = False; print("    raised on", junk, e)
 check("never_raises_on_junk", ok)
 
+# A lookup must not put a fake "Pak Abu: today — done." bubble in the chat:
+# the window reads "<name>: ..." log lines as the assistant speaking.
+class _P:
+    def __init__(self): self.lines = []
+    def write_log(self, t): self.lines.append(t)
+pl = _P()
+M.run({"action": "today"}, player=pl)
+check("no_fake_chat_bubble", all(l.startswith("SYS:") for l in pl.lines), pl.lines)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)

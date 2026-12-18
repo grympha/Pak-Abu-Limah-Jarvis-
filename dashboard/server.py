@@ -59,18 +59,19 @@ SECURE_PORT = 8001      # HTTPS, the dashboard itself
 _EMBLEMS = ("keris", "pendekar")
 
 
-def fill_page(html: str, name: str, emblem: str) -> str:
+def fill_page(html: str, name: str, emblem: str, user: str = "") -> str:
     import html as _h
     emblem = emblem if emblem in _EMBLEMS else "keris"
     return (html.replace("__NAME__", _h.escape(name or "Limah", quote=True))
+                .replace("__USER__", _h.escape((user or "").strip(), quote=True))
                 .replace("__EMBLEM__", emblem)
                 .replace("__KEYLEN__", str(KEY_LEN)))
 
 
 def _page_fill(html: str) -> str:
     try:
-        from memory.config_manager import get_assistant_name, get_hud_style
-        return fill_page(html, get_assistant_name(), get_hud_style())
+        from memory.config_manager import get_assistant_name, get_hud_style, get_user_name
+        return fill_page(html, get_assistant_name(), get_hud_style(), get_user_name())
     except Exception:
         return fill_page(html, "Limah", "keris")
 MAX_UPLOAD_MB = 500

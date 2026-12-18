@@ -86,5 +86,24 @@ except WebSocketDisconnect as e:
     _code = e.code
 check("expired_login_gets_4001", _stage == "open" and _code == 4001, (_stage, _code))
 
+# 7. the phone follows the desktop KL screen: teal glass over the night city
+for page, html in (("login", login), ("app", app)):
+    low = html.lower()
+    check(f"{page}_kl_jade", "#4fe3d0" in low)
+    check(f"{page}_kl_night_bg", "#04161d" in low)
+    check(f"{page}_no_teak", "#160d07" not in low and "repeating-linear-gradient(90deg, #1a0f08" not in low)
+    check(f"{page}_has_city", 'id="city"' in html)
+    check(f"{page}_kl_theme_color", '<meta name="theme-color" content="#04161d">' in html)
+check("app_has_greeting", all(f'id="{i}"' in app for i in ("hello", "role", "when")))
+check("app_has_conversation_panel", 'class="panel"' in app and "CONVERSATION" in app.upper())
+check("app_chips_match_desktop", "Summarise my day" in app and "Ringkaskan hari saya" in app
+      and "Malaysia news today" in app)
+check("app_chips_show_more", "mask-image: linear-gradient(90deg" in app)
+check("app_ready_line", "ready to help" in app and "sedia membantu" in app)
+user = fill_page(app, "Limah", "keris", "Grympha")
+check("user_filled", "__USER__" not in user and "Grympha" in user)
+check("user_optional", "__USER__" not in fill_page(app, "Limah", "keris"))
+check("user_escaped", "<b>x" not in fill_page(app, "Limah", "keris", "<b>x"))
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)

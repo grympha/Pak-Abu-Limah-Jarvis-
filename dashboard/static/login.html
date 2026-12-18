@@ -3,60 +3,78 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#160d07">
+  <meta name="theme-color" content="#04161d">
   <title>__NAME__ · Pak Abu</title>
   <style>
-    /* PAK ABU: Rumah Kayu - dark teak, gold trim, teal gem, like the desktop window */
+    /* PAK ABU: the KL city screen, like the desktop window - teal glass over the night skyline */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg:#160d07; --line:#5a3b1c; --gold:#e2b05a; --gold2:#f6d58c; --golddim:#8a6630;
-      --teal:#3fc7b0; --cream:#f3e3c3; --dim:#a8916b; --red:#e0606a;
+      --bg:#04161d; --panel:#0a2c33; --dark:#021015; --line:#123c40; --line2:#1c5c58; --jade:#4fe3d0; --jadedim:#2f9c8f;
+      --gold:#f0b84a; --text:#e9f4f2; --dim:#8fb3ae; --med:#c3dcd8; --red:#e5484d; --sky:#9fd0ff;
       --f:'Bahnschrift','Segoe UI','SF Pro Display','Helvetica Neue','Noto Sans',sans-serif;
     }
     html, body { min-height: 100%; }
     body {
-      color: var(--cream); font-family: var(--f);
-      background:
-        radial-gradient(ellipse at 50% 30%, #3b260f 0%, transparent 60%),
-        repeating-linear-gradient(90deg, #1a0f08 0 3px, #1d1209 3px 7px, #180e07 7px 12px),
-        var(--bg);
+      color: var(--text); font-family: var(--f);
+      background: radial-gradient(ellipse at 78% 6%, #1d4f5655 0%, transparent 45%),
+                  linear-gradient(180deg, #0a2a33 0%, var(--bg) 55%, var(--dark) 100%) fixed;
       display: flex; flex-direction: column; align-items: center;
     }
-    .roof { position: relative; width: 100%; max-width: 480px; height: 74px; flex: none; }
-    .roof svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .brand { position: absolute; left: 0; right: 0; top: 4px; text-align: center; }
-    .brand b { font-weight: 600; letter-spacing: 9px; font-size: 22px; color: var(--gold2); text-transform: uppercase; }
-    .brand small { display: block; font-size: 9px; letter-spacing: 4px; color: var(--dim); margin-top: 2px; }
-    .lang { position: absolute; right: 16px; top: 82px; display: flex; border: 1px solid var(--golddim);
-            border-radius: 6px; overflow: hidden; font-size: 11px; z-index: 2; }
-    .lang button { background: none; border: none; font: inherit; padding: 5px 9px; color: var(--dim); }
-    .lang button.on { background: var(--gold); color: #2a1806; }
+    .stars { position: fixed; inset: 0 0 40% 0; pointer-events: none; z-index: 0; opacity: .8;
+      background-image: radial-gradient(1px 1px at 24px 38px, #fff 50%, transparent), radial-gradient(1px 1px at 120px 90px, #cfe 50%, transparent),
+        radial-gradient(1.4px 1.4px at 190px 20px, #fff 50%, transparent), radial-gradient(1px 1px at 70px 150px, #bdf 50%, transparent),
+        radial-gradient(1px 1px at 160px 130px, #fff 50%, transparent);
+      background-size: 220px 180px; }
+    .moon { position: fixed; top: 64px; right: 34px; width: 34px; height: 34px; border-radius: 50%; z-index: 0;
+            box-shadow: inset 9px -4px 0 0 #f6e7b0; filter: drop-shadow(0 0 14px #f6e7b088); transform: rotate(-20deg); }
+    .city { position: fixed; left: 0; bottom: 0; width: 100%; height: 34vh; z-index: 0; pointer-events: none; }
+    .beacon { animation: beacon 2.2s ease-in-out infinite; }
+    @keyframes beacon { 50% { opacity: .25; } }
+    body > :not(.stars):not(.moon):not(.city) { position: relative; z-index: 1; }
 
-    .card { width: 100%; max-width: 380px; padding: 8px 26px 30px; display: flex; flex-direction: column;
-            align-items: center; text-align: center; }
-    .arch { position: relative; width: 210px; height: 240px; margin-top: 14px; }
-    .arch > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .hello { font-style: italic; color: var(--gold); margin-top: 14px; font-size: 17px; }
+    .top { width: 100%; max-width: 420px; padding: 18px 20px 0; display: flex; align-items: flex-start; }
+    .who { flex: 1; min-width: 0; }
+    .role { color: var(--jade); font-size: 13px; font-weight: 600; }
+    .role::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--gold);
+                    transform: rotate(45deg); margin-right: 8px; vertical-align: 1px; }
+    .hello { font-weight: 300; font-size: 32px; line-height: 1.15; margin-top: 6px; color: var(--text);
+             text-shadow: 0 2px 12px #000a; }
+    .lang { display: flex; border: 1px solid var(--jadedim); font-size: 11px; flex: none; margin-top: 2px; }
+    .lang button { background: none; border: none; font: inherit; padding: 5px 9px; color: var(--dim); letter-spacing: 1px; }
+    .lang button.on { background: var(--jade); color: var(--dark); font-weight: 600; }
+
+    /* cut-corner teal glass, the desktop card */
+    .glass { position: relative; background: linear-gradient(180deg, #0a2c33e6, #021015e6);
+             clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+             box-shadow: inset 0 0 0 1px #4fe3d073; }
+    .glass::after { content: ""; position: absolute; top: 6px; right: -3px; width: 20px; height: 1px;
+                    background: #4fe3d073; transform: rotate(45deg); }
+
+    .card { width: calc(100% - 32px); max-width: 388px; margin-top: 18px; padding: 18px 20px 22px;
+            display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .label { align-self: flex-start; font-size: 10px; letter-spacing: 3px; color: var(--jade); font-weight: 600; }
+    .emblem { width: 132px; height: 132px; margin: 6px 0 2px; }
     .hint { color: var(--dim); font-size: 13px; margin-top: 6px; line-height: 1.55; }
-    .hint b { color: var(--cream); font-weight: 600; }
-    #reconnecting { display: none; color: var(--teal); font-size: 13px; margin-top: 10px; letter-spacing: 1px; }
+    .hint b { color: var(--text); font-weight: 600; }
+    #reconnecting { display: none; color: var(--jade); font-size: 13px; margin-top: 10px; letter-spacing: 1px; }
 
-    .key-wrap { position: relative; margin: 24px 0 8px; }
+    .key-wrap { position: relative; margin: 20px 0 8px; }
     .boxes { display: flex; gap: 6px; }
-    .boxes span { width: 34px; height: 50px; border: 1.5px solid var(--line); border-radius: 10px;
-                  background: #1b1009cc; display: flex; align-items: center; justify-content: center;
-                  font-size: 22px; font-weight: 600; color: var(--gold2); transition: border-color .15s, box-shadow .15s; }
-    .boxes span.on { border-color: var(--gold); box-shadow: 0 0 0 3px #e2b05a26; }
+    .boxes span { width: min(34px, calc((100vw - 120px) / 8)); height: 48px; border: 1px solid var(--line2); background: #021015cc;
+                  display: flex; align-items: center; justify-content: center;
+                  font-size: 22px; font-weight: 600; color: var(--text); transition: border-color .15s, box-shadow .15s; }
+    .boxes span.on { border-color: var(--jade); box-shadow: 0 0 0 3px #4fe3d026, 0 0 12px #4fe3d040; }
     /* the real input sits on top, invisible: typing, paste and the phone keyboard all work */
     .key-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px;
                  border: none; background: transparent; color: transparent; caret-color: transparent; }
-    .err { font-size: 12px; color: var(--red); min-height: 18px; margin-bottom: 12px; }
-    .btn { width: 100%; height: 56px; border: none; border-radius: 16px; font-family: var(--f);
-           font-size: 15px; letter-spacing: 5px; font-weight: 600; color: #2a1806; cursor: pointer;
-           background: linear-gradient(180deg, var(--gold2), var(--gold) 60%, #b98636);
-           box-shadow: 0 6px 18px #0008; transition: transform .1s, filter .15s; }
-    .btn:active { transform: scale(0.98); filter: brightness(.95); }
-    .safe { margin-top: 16px; font-size: 11px; letter-spacing: 1px; color: var(--teal); }
+    .err { font-size: 12px; color: var(--red); min-height: 18px; margin-bottom: 10px; }
+    .btn { width: 100%; height: 52px; border: none; font-family: var(--f); font-size: 15px; letter-spacing: 5px;
+           font-weight: 600; color: var(--dark); cursor: pointer; background: linear-gradient(180deg, #7ff0e2, var(--jade));
+           clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+           transition: transform .1s, filter .15s; }
+    .btn:active { transform: scale(0.98); filter: brightness(.92); }
+    .btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+    .safe { margin-top: 14px; font-size: 11px; letter-spacing: 1px; color: var(--jade); }
     .safe.plain { color: var(--dim); }
 
     @keyframes shake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-7px)} 40%,80%{transform:translateX(7px)} }
@@ -70,49 +88,58 @@
     @keyframes breathe { 0%,100% { transform: scale(1, 1) rotate(-1.5deg); } 50% { transform: scale(1.01, 1.03) rotate(1.5deg); } }
     .gem { animation: gem 2.4s ease-in-out infinite; }
     @keyframes gem { 50% { opacity: .55; } }
+    .ring { animation: spin 24s linear infinite; transform-origin: center; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     [data-emblem="keris"] .only-pendekar, [data-emblem="pendekar"] .only-keris { display: none; }
-    @media (prefers-reduced-motion: reduce) { .obj, .gem { animation: none !important; } }
+    @media (prefers-reduced-motion: reduce) { .obj, .gem, .ring, .beacon { animation: none !important; } }
+    @media (max-height: 640px) { .emblem { width: 96px; height: 96px; } .hello { font-size: 26px; } }
   </style>
 </head>
 <body data-emblem="__EMBLEM__">
-  <div class="roof">
-    <svg viewBox="0 0 390 74" preserveAspectRatio="none">
-      <path d="M0 68 L195 52 L390 68" fill="none" stroke="#e2b05a" stroke-width="2"/>
-      <path d="M188 46 L195 53 L202 46" fill="none" stroke="#e2b05a" stroke-width="2"/>
-      <g stroke="#5a3b1c"><line x1="195" y1="53" x2="120" y2="68"/><line x1="195" y1="53" x2="270" y2="68"/></g>
-      <line x1="0" y1="71" x2="390" y2="71" stroke="#5a3b1c"/>
+  <div class="stars"></div><div class="moon"></div>
+    <svg id="city" class="city" viewBox="0 0 390 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+        <pattern id="win" width="4" height="5" patternUnits="userSpaceOnUse"><rect width="1.2" height="1.6" fill="#4fe3d0" opacity=".55"/></pattern>
+        <pattern id="winG" width="7" height="9" patternUnits="userSpaceOnUse"><rect x="3" y="2" width="1.2" height="1.6" fill="#f0b84a" opacity=".7"/></pattern>
+        <linearGradient id="fog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#04161d" stop-opacity="0"/><stop offset="1" stop-color="#04161d"/></linearGradient>
+      </defs>
+      <g fill="#06232a" stroke="#123c40" stroke-width=".6" opacity=".7"><rect x="-4" y="191" width="24" height="49"/><rect x="24" y="196" width="15" height="44"/><rect x="40" y="163" width="25" height="77"/><rect x="66" y="187" width="30" height="53"/><rect x="97" y="173" width="16" height="67"/><rect x="117" y="185" width="16" height="55"/><rect x="134" y="197" width="27" height="43"/><rect x="162" y="160" width="21" height="80"/><rect x="184" y="197" width="26" height="43"/><rect x="212" y="165" width="15" height="75"/><rect x="229" y="174" width="23" height="66"/><rect x="254" y="164" width="17" height="76"/><rect x="274" y="194" width="19" height="46"/><rect x="295" y="194" width="25" height="46"/><rect x="321" y="161" width="15" height="79"/><rect x="338" y="157" width="29" height="83"/><rect x="371" y="171" width="24" height="69"/></g>
+      <g fill="url(#win)" opacity=".25"><rect x="-4" y="191" width="24" height="49"/><rect x="24" y="196" width="15" height="44"/><rect x="40" y="163" width="25" height="77"/><rect x="66" y="187" width="30" height="53"/><rect x="97" y="173" width="16" height="67"/><rect x="117" y="185" width="16" height="55"/><rect x="134" y="197" width="27" height="43"/><rect x="162" y="160" width="21" height="80"/><rect x="184" y="197" width="26" height="43"/><rect x="212" y="165" width="15" height="75"/><rect x="229" y="174" width="23" height="66"/><rect x="254" y="164" width="17" height="76"/><rect x="274" y="194" width="19" height="46"/><rect x="295" y="194" width="25" height="46"/><rect x="321" y="161" width="15" height="79"/><rect x="338" y="157" width="29" height="83"/><rect x="371" y="171" width="24" height="69"/></g>
+      <g fill="#05202a" stroke="#2a8a80" stroke-width=".8"><polygon points="185.0,240.0 185.0,92.0 186.5,92.0 186.5,74.0 188.0,74.0 188.0,60.0 190.0,60.0 190.0,50.0 192.0,50.0 192.0,42.0 194.0,42.0 194.0,36.0 196.0,8.0 198.0,36.0 198.0,42.0 200.0,42.0 200.0,50.0 202.0,50.0 202.0,60.0 204.0,60.0 204.0,74.0 205.5,74.0 205.5,92.0 207.0,92.0 207.0,240.0"/><polygon points="217.0,240.0 217.0,92.0 218.5,92.0 218.5,74.0 220.0,74.0 220.0,60.0 222.0,60.0 222.0,50.0 224.0,50.0 224.0,42.0 226.0,42.0 226.0,36.0 228.0,8.0 230.0,36.0 230.0,42.0 232.0,42.0 232.0,50.0 234.0,50.0 234.0,60.0 236.0,60.0 236.0,74.0 237.5,74.0 237.5,92.0 239.0,92.0 239.0,240.0"/><rect x="207" y="128" width="10" height="3"/><polygon points="306.0,240.0 306.0,110.0 308.0,110.0 308.0,80.0 311.0,80.0 311.0,52.0 314.0,52.0 314.0,30.0 318.0,0.0 322.0,30.0 322.0,52.0 325.0,52.0 325.0,80.0 328.0,80.0 328.0,110.0 330.0,110.0 330.0,240.0"/><rect x="92" y="96" width="6" height="144"/><path d="M84 96 Q95 78 106 96 Q95 102 84 96Z"/><rect x="94" y="54" width="2" height="30"/><polygon points="131.0,240.0 131.0,118.0 134.0,118.0 134.0,104.0 140.0,96.0 146.0,104.0 146.0,118.0 149.0,118.0 149.0,240.0"/><polygon points="254.0,240.0 254.0,104.0 257.0,104.0 257.0,90.0 262.0,82.0 267.0,90.0 267.0,104.0 270.0,104.0 270.0,240.0"/><polygon points="348.0,240.0 348.0,128.0 351.0,128.0 351.0,114.0 358.0,106.0 365.0,114.0 365.0,128.0 368.0,128.0 368.0,240.0"/><polygon points="30.0,240.0 30.0,132.0 33.0,132.0 33.0,118.0 40.0,110.0 47.0,118.0 47.0,132.0 50.0,132.0 50.0,240.0"/></g>
+      <g fill="url(#win)" opacity=".5"><polygon points="185.0,240.0 185.0,92.0 186.5,92.0 186.5,74.0 188.0,74.0 188.0,60.0 190.0,60.0 190.0,50.0 192.0,50.0 192.0,42.0 194.0,42.0 194.0,36.0 196.0,8.0 198.0,36.0 198.0,42.0 200.0,42.0 200.0,50.0 202.0,50.0 202.0,60.0 204.0,60.0 204.0,74.0 205.5,74.0 205.5,92.0 207.0,92.0 207.0,240.0"/><polygon points="217.0,240.0 217.0,92.0 218.5,92.0 218.5,74.0 220.0,74.0 220.0,60.0 222.0,60.0 222.0,50.0 224.0,50.0 224.0,42.0 226.0,42.0 226.0,36.0 228.0,8.0 230.0,36.0 230.0,42.0 232.0,42.0 232.0,50.0 234.0,50.0 234.0,60.0 236.0,60.0 236.0,74.0 237.5,74.0 237.5,92.0 239.0,92.0 239.0,240.0"/><rect x="207" y="128" width="10" height="3"/><polygon points="306.0,240.0 306.0,110.0 308.0,110.0 308.0,80.0 311.0,80.0 311.0,52.0 314.0,52.0 314.0,30.0 318.0,0.0 322.0,30.0 322.0,52.0 325.0,52.0 325.0,80.0 328.0,80.0 328.0,110.0 330.0,110.0 330.0,240.0"/><rect x="92" y="96" width="6" height="144"/><path d="M84 96 Q95 78 106 96 Q95 102 84 96Z"/><rect x="94" y="54" width="2" height="30"/><polygon points="131.0,240.0 131.0,118.0 134.0,118.0 134.0,104.0 140.0,96.0 146.0,104.0 146.0,118.0 149.0,118.0 149.0,240.0"/><polygon points="254.0,240.0 254.0,104.0 257.0,104.0 257.0,90.0 262.0,82.0 267.0,90.0 267.0,104.0 270.0,104.0 270.0,240.0"/><polygon points="348.0,240.0 348.0,128.0 351.0,128.0 351.0,114.0 358.0,106.0 365.0,114.0 365.0,128.0 368.0,128.0 368.0,240.0"/><polygon points="30.0,240.0 30.0,132.0 33.0,132.0 33.0,118.0 40.0,110.0 47.0,118.0 47.0,132.0 50.0,132.0 50.0,240.0"/></g>
+      <g fill="url(#winG)"><polygon points="185.0,240.0 185.0,92.0 186.5,92.0 186.5,74.0 188.0,74.0 188.0,60.0 190.0,60.0 190.0,50.0 192.0,50.0 192.0,42.0 194.0,42.0 194.0,36.0 196.0,8.0 198.0,36.0 198.0,42.0 200.0,42.0 200.0,50.0 202.0,50.0 202.0,60.0 204.0,60.0 204.0,74.0 205.5,74.0 205.5,92.0 207.0,92.0 207.0,240.0"/><polygon points="217.0,240.0 217.0,92.0 218.5,92.0 218.5,74.0 220.0,74.0 220.0,60.0 222.0,60.0 222.0,50.0 224.0,50.0 224.0,42.0 226.0,42.0 226.0,36.0 228.0,8.0 230.0,36.0 230.0,42.0 232.0,42.0 232.0,50.0 234.0,50.0 234.0,60.0 236.0,60.0 236.0,74.0 237.5,74.0 237.5,92.0 239.0,92.0 239.0,240.0"/><rect x="207" y="128" width="10" height="3"/><polygon points="306.0,240.0 306.0,110.0 308.0,110.0 308.0,80.0 311.0,80.0 311.0,52.0 314.0,52.0 314.0,30.0 318.0,0.0 322.0,30.0 322.0,52.0 325.0,52.0 325.0,80.0 328.0,80.0 328.0,110.0 330.0,110.0 330.0,240.0"/><rect x="92" y="96" width="6" height="144"/><path d="M84 96 Q95 78 106 96 Q95 102 84 96Z"/><rect x="94" y="54" width="2" height="30"/><polygon points="131.0,240.0 131.0,118.0 134.0,118.0 134.0,104.0 140.0,96.0 146.0,104.0 146.0,118.0 149.0,118.0 149.0,240.0"/><polygon points="254.0,240.0 254.0,104.0 257.0,104.0 257.0,90.0 262.0,82.0 267.0,90.0 267.0,104.0 270.0,104.0 270.0,240.0"/><polygon points="348.0,240.0 348.0,128.0 351.0,128.0 351.0,114.0 358.0,106.0 365.0,114.0 365.0,128.0 368.0,128.0 368.0,240.0"/><polygon points="30.0,240.0 30.0,132.0 33.0,132.0 33.0,118.0 40.0,110.0 47.0,118.0 47.0,132.0 50.0,132.0 50.0,240.0"/></g>
+      <g fill="#04161d" stroke="#1c5c58" stroke-width=".7"><rect x="-6" y="199" width="29" height="41"/><rect x="26" y="174" width="23" height="66"/><rect x="52" y="182" width="20" height="58"/><rect x="76" y="187" width="34" height="53"/><rect x="114" y="200" width="32" height="40"/><rect x="152" y="211" width="20" height="29"/><rect x="178" y="208" width="31" height="32"/><rect x="213" y="187" width="22" height="53"/><rect x="240" y="176" width="19" height="64"/><rect x="261" y="197" width="28" height="43"/><rect x="293" y="181" width="33" height="59"/><rect x="331" y="213" width="20" height="27"/><rect x="355" y="174" width="33" height="66"/></g>
+      <g fill="url(#win)" opacity=".35"><rect x="-6" y="199" width="29" height="41"/><rect x="26" y="174" width="23" height="66"/><rect x="52" y="182" width="20" height="58"/><rect x="76" y="187" width="34" height="53"/><rect x="114" y="200" width="32" height="40"/><rect x="152" y="211" width="20" height="29"/><rect x="178" y="208" width="31" height="32"/><rect x="213" y="187" width="22" height="53"/><rect x="240" y="176" width="19" height="64"/><rect x="261" y="197" width="28" height="43"/><rect x="293" y="181" width="33" height="59"/><rect x="331" y="213" width="20" height="27"/><rect x="355" y="174" width="33" height="66"/></g>
+      <g class="beacon" fill="#ff5a5f"><circle cx="196" cy="8" r="1.6"/><circle cx="228" cy="8" r="1.6"/><circle cx="318" cy="1" r="1.6"/><circle cx="95" cy="52" r="1.6"/></g>
+      <rect y="180" width="390" height="60" fill="url(#fog)"/>
     </svg>
-    <div class="brand"><b>__NAME__</b><small>PAK ABU · REMOTE</small></div>
+  <div class="top">
+    <div class="who">
+      <div class="role">__NAME__ · <span id="role-tail"></span></div>
+      <div class="hello" id="hello"></div>
+    </div>
+    <div class="lang" id="lang"><button data-l="en">EN</button><button data-l="bm">BM</button></div>
   </div>
-  <div class="lang" id="lang"><button data-l="en">EN</button><button data-l="bm">BM</button></div>
 
-  <div class="card" id="card">
-    <div class="arch">
-      <svg viewBox="0 0 210 240">
-        <path d="M12 240 L12 104 Q12 14 105 8 Q198 14 198 104 L198 240" fill="#1b1008" stroke="#e2b05a" stroke-width="2"/>
-        <path d="M26 240 L26 108 Q26 28 105 22 Q184 28 184 108 L184 240" fill="none" stroke="#5a3b1c"/>
-        <g stroke="#8a6630" fill="none">
-          <path d="M46 72 Q105 -6 164 72"/><path d="M105 22 L105 72"/><path d="M105 72 L64 42"/><path d="M105 72 L146 42"/>
-          <ellipse cx="80" cy="50" rx="6" ry="3"/><ellipse cx="130" cy="50" rx="6" ry="3"/><ellipse cx="105" cy="36" rx="6" ry="3"/>
-        </g>
-      </svg>
-      <svg viewBox="-150 -150 300 300" style="position:absolute;left:15px;top:60px;width:180px;height:180px">
+  <div class="card glass" id="card">
+    <div class="label" id="label"></div>
+    <svg class="emblem" viewBox="-150 -150 300 300">
         <defs>
           <linearGradient id="st" x1="0" x2="1"><stop offset="0" stop-color="#2d3238"/><stop offset=".5" stop-color="#c3ccd4"/><stop offset="1" stop-color="#2d3238"/></linearGradient>
           <linearGradient id="wd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a4a22"/><stop offset="1" stop-color="#4a230d"/></linearGradient>
           <radialGradient id="moon"><stop offset="0" stop-color="#ffe9a6"/><stop offset="1" stop-color="#e2b05a"/></radialGradient>
         </defs>
-        <circle r="128" fill="none" stroke="#3fc7b0" stroke-dasharray="3 7" opacity=".8"/>
+        <circle class="ring" r="138" fill="none" stroke="#4fe3d0" stroke-dasharray="3 7" opacity=".8"/>
         <!-- keris -->
         <g class="only-keris">
           <path d="M-158 0 a118 118 0 1 0 236 0 a118 118 0 1 0 -236 0 Z M-120 0 a100 100 0 1 0 200 0 a100 100 0 1 0 -200 0 Z"
-                fill="#e2b05a" fill-opacity=".22" fill-rule="evenodd"/>
+                fill="#4fe3d0" fill-opacity=".14" fill-rule="evenodd"/>
           <g class="obj"><g transform="rotate(-8)">
             <path d="M-9 34 Q-15 18 -6 4 Q4 -10 -6 -26 Q-15 -42 -5 -58 Q5 -74 -5 -90 Q-13 -106 -3 -122 L0 -140 L3 -122 Q11 -106 4 -90 Q-3 -74 8 -58 Q17 -42 7 -26 Q-2 -10 8 4 Q16 18 10 34 Z" fill="url(#st)" stroke="#1a1d21" stroke-width="1.2"/>
             <path d="M-30 34 L26 34 Q34 36 30 46 L-22 46 Q-40 44 -30 34Z" fill="#e2b05a" stroke="#8a6630"/>
             <rect x="-12" y="46" width="24" height="10" rx="3" fill="#e2b05a"/>
             <path d="M-10 56 C-14 72 -12 88 -4 98 C2 108 4 116 -2 124 C12 126 26 118 28 106 C30 96 20 92 16 84 C12 74 12 64 10 56Z" fill="url(#wd)" stroke="#e2b05a" stroke-width="1.6"/>
-            <circle class="gem" cx="0" cy="51" r="9" fill="#3fc7b0" opacity=".3"/><circle cx="0" cy="51" r="4.5" fill="#3fc7b0"/>
+            <circle class="gem" cx="0" cy="51" r="9" fill="#4fe3d0" opacity=".3"/><circle cx="0" cy="51" r="4.5" fill="#4fe3d0"/>
           </g></g>
         </g>
         <!-- pendekar -->
@@ -136,12 +163,9 @@
             </g>
           </g>
           <line x1="-90" y1="86" x2="90" y2="86" stroke="#e2b05a" stroke-opacity=".7" stroke-width="1.5"/>
-          <circle class="gem" cx="0" cy="-124" r="10" fill="#3fc7b0" opacity=".3"/><circle cx="0" cy="-124" r="5" fill="#3fc7b0"/>
+          <circle class="gem" cx="0" cy="-124" r="10" fill="#4fe3d0" opacity=".3"/><circle cx="0" cy="-124" r="5" fill="#4fe3d0"/>
         </g>
       </svg>
-    </div>
-
-    <div class="hello" id="hello"></div>
     <p class="hint" id="hint"></p>
     <p id="reconnecting"></p>
     <div class="key-wrap">
@@ -160,11 +184,13 @@
 
     // ── words, EN / BM ────────────────────────────────────────────────────────
     const T = {
-      en: { m: 'Good morning', a: 'Good afternoon', e: 'Good evening', n: 'Good night',
+      en: { m: 'Good morning', a: 'Good afternoon', e: 'Good afternoon', n: 'Good evening',
+            role: 'your personal assistant', label: 'REMOTE LINK',
             hint: 'On the PC, press <b>Remote Control</b><br>and type the ' + KEYLEN + '-character key here.',
             go: 'CONNECT', again: 'Reconnecting…', bad: 'Invalid or expired key',
             net: 'Connection error', safe: '🔒 Private, secure link', plain: 'Home network link · not encrypted' },
-      bm: { m: 'Selamat pagi', a: 'Selamat petang', e: 'Selamat petang', n: 'Selamat malam',
+      bm: { m: 'Selamat pagi', a: 'Selamat tengah hari', e: 'Selamat petang', n: 'Selamat malam',
+            role: 'pembantu peribadi anda', label: 'PAUTAN JAUH',
             hint: 'Di PC, tekan <b>Remote Control</b><br>dan taip kunci ' + KEYLEN + ' aksara di sini.',
             go: 'MASUK', again: 'Menyambung semula…', bad: 'Kunci salah atau sudah tamat',
             net: 'Ralat sambungan', safe: '🔒 Pautan peribadi, selamat', plain: 'Pautan rangkaian rumah · tidak disulitkan' },
@@ -173,7 +199,9 @@
     function words() {
       const h = new Date().getHours();
       const w = T[L];
-      document.getElementById('hello').textContent = h < 12 ? w.m : h < 15 ? w.a : h < 19 ? w.e : w.n;
+      document.getElementById('hello').textContent = (h >= 5 && h < 12) ? w.m : (h >= 12 && h < 15) ? w.a : (h >= 15 && h < 19) ? w.e : w.n;
+      document.getElementById('role-tail').textContent = w.role;
+      document.getElementById('label').textContent = w.label;
       document.getElementById('hint').innerHTML = w.hint;
       document.getElementById('go').textContent = w.go;
       document.getElementById('reconnecting').textContent = w.again;

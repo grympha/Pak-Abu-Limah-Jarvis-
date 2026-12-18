@@ -85,5 +85,31 @@ check("memory_title_uses_assistant_name", title and title[0].endswith(f"WHAT {na
 from gui.style import ai_name
 check("ai_name_reads_window", ai_name(win._kl_today) == name, (ai_name(win._kl_today), name))
 
+# ── a short city (news panel open, as in the user's screenshot) ─────────────
+# The left column (Today, the buttons, EN/BM) and the chips + ask bar must
+# not cover each other, and everything stays inside the city.
+from PyQt6.QtCore import QRect, QPoint
+win._show_content("NEWS — top world news today", "\n".join(f"{i}. headline" for i in range(40)))
+sc = win._kl_scene
+def in_scene(w):
+    return QRect(w.mapTo(sc, QPoint(0, 0)), w.size())
+for wh in (780, 700):                       # city about 545 px, then shorter still
+    win.resize(1180, wh); pump(30)
+    tag = f"short{sc.height()}"
+    check(f"{tag}_scene_is_short", sc.height() <= 600, sc.height())
+    left = [w for w in (win._kl_today, win._stairs, win._kl_lang) if w.isVisible()]
+    bottom = [b for _k, b in win._kl_chips._buttons if b.isVisible()] + [win._ask]
+    clash = [(type(a).__name__, b.text() if hasattr(b, "text") else type(b).__name__)
+             for a in left for b in bottom if in_scene(a).intersects(in_scene(b))]
+    check(f"{tag}_left_column_clear_of_bottom_row", not clash, clash)
+    check(f"{tag}_dock_and_lang_shown", win._stairs.isVisible() and win._kl_lang.isVisible())
+    check(f"{tag}_left_column_inside_scene",
+          all(sc.rect().contains(in_scene(w)) for w in left), [in_scene(w) for w in left])
+    check(f"{tag}_some_chips_shown", any(b.isVisible() for _k, b in win._kl_chips._buttons))
+    check(f"{tag}_chat_clear_of_chips", not any(
+        in_scene(win._chat).intersects(in_scene(b)) for _k, b in win._kl_chips._buttons if b.isVisible()))
+    if os.environ.get("KL_SHOT"):
+        win.grab().save(os.environ["KL_SHOT"].replace(".png", f"_{wh}.png"))
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}", flush=True)
 os._exit(1 if fails else 0)
