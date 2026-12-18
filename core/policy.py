@@ -109,6 +109,13 @@ def _classify(tool: str, p: dict) -> Optional[Gate]:
         from plugins.email_gmail import describe_send
         return _gate(*describe_send(p))
 
+    if tool == "app_prompt":
+        # Claude only types the prompt in (the user presses send); ChatGPT sends.
+        from plugins.app_prompt import _app
+        if _app(p.get("app")) == "chatgpt":
+            return _gate("Send prompt to the ChatGPT app", f"“{str(p.get('prompt') or '').strip()}”")
+        return None
+
     if tool == "file_controller":
         raw = str(p.get("path") or "").strip()
         name = str(p.get("name") or "").strip()
