@@ -178,6 +178,13 @@ check("slow_move_no_swipe", not [e for e in ev if e[0] == "swipe"], ev)
 _, ev = run_pointer(sweep(0.15, -0.15, 0, 0, 0.3) + sweep(-0.15, 0.15, 0, 0, 0.3))
 check("swipe_cooldown", len([e for e in ev if e[0] == "swipe"]) == 1, ev)
 
+fist_thumb = hand(0, 0, 0, 0, 0); fist_thumb[4] = fist_thumb[8]     # thumb resting on the curled index
+_, ev = run_pointer([fist_thumb] * 10)
+check("fist_thumb_on_index_not_pinch", not [e for e in ev if e[0] == "pinch"], ev)
+P, _ = run_pointer([point] * 3 + [pinch_hand()] * 3)
+P.feed(None, 1.0)
+check("hand_gone_ends_pinch", not P.pinching)
+
 T = G.Tracker()
 out = [T.feed(fist, i / 30, pinching=True) for i in range(45)]
 check("pinch_never_mutes", not any(out), [f for f in out if f])

@@ -481,7 +481,8 @@ class MainWindow(QMainWindow):
         sc_full = QShortcut(QKeySequence("F11"), self)
         sc_full.activated.connect(self._toggle_fullscreen)
         sc_intr = QShortcut(QKeySequence("Escape"), self)
-        sc_intr.activated.connect(self._do_interrupt)
+        sc_intr.activated.connect(lambda: self._folder_close() if self.folder_open()
+                                  else self._do_interrupt())   # Esc closes the folder hologram first
 
         # Mark 58: the start-up build, and the lines from the panels to the core.
         self._appearance_overlay = None
@@ -3538,6 +3539,8 @@ class MainWindow(QMainWindow):
         self._folder_holo.want_folder.connect(self._folder_want)
         self._folder_holo.want_preview.connect(self._folder_preview)
         self._folder_holo.want_open.connect(self._folder_open_app)
+        self._folder_holo.left_preview.connect(self._folder_drop_preview)
+        self._folder_pv_req = 0
         self._folder_sig.connect(self._on_folder)
         self._folder_data_sig.connect(self._on_folder_data)
         self._pointer_sig.connect(self._on_pointer)
@@ -3602,9 +3605,27 @@ class MainWindow(QMainWindow):
         self._folder_is_open = True
         h = self._folder_holo
         h.set_listing("", [], "Opening…")
-        h.setGeometry(self._hud_cam_stack.rect())
+        # In the KL look the ask bar and chips live inside the city scene: put
+        # the hologram in the scene too, under them, so typing and the mic work.
+        kl = getattr(self, "_kl_overlay", None)
+        host = getattr(self, "_kl_scene", None) if kl is not None else None
+        if host is not None and self._hud_cam_stack.currentWidget() is host:
+            if h.parentWidget() is not host:
+                h.setParent(host)
+                h.follow_parent()
+        elif h.parentWidget() is not self._hud_cam_stack:
+            h.setParent(self._hud_cam_stack)
+            h.follow_parent()
+        h.setGeometry(h.parentWidget().rect())
         h.show()
         h.raise_()
+        if host is not None and h.parentWidget() is host:
+            for w in (kl.ask, getattr(kl, "lang", None)):
+                if w is not None:
+                    w.raise_()
+            h.keep_above(kl.ask)
+        else:
+            h.keep_above(None)
         ov = getattr(self, "_confirm_overlay", None)
         if ov is not None:
             ov.raise_()
@@ -3621,6 +3642,7 @@ class MainWindow(QMainWindow):
             return
         self._folder_is_open = False
         self._folder_req += 1                   # late listings are dropped
+        self._folder_pv_req += 1                # ...and late previews
         self._folder_holo.hide()                # also stops its video and timer
         if self._gestures is not None:
             self._gestures.set_pointer_mode(False)
@@ -3635,11 +3657,14 @@ class MainWindow(QMainWindow):
                 if w is not None and w.isVisible():
                     panels.append(w)
             for w in panels:
-                if w.graphicsEffect() is not None:
+                eff = w.graphicsEffect()
+                if eff is not None and eff.objectName() != "folder_dim":
                     continue                    # never replace (and so delete) another effect
-                eff = QGraphicsOpacityEffect(w)
-                eff.setOpacity(1.0)
-                w.setGraphicsEffect(eff)
+                if eff is None:                 # (ours, still fading back up, is reused)
+                    eff = QGraphicsOpacityEffect(w)
+                    eff.setObjectName("folder_dim")
+                    eff.setOpacity(1.0)
+                    w.setGraphicsEffect(eff)
                 self._folder_dimmed.append(w)
                 self._folder_fade(eff, self._FOLDER_DIM)
         else:
@@ -3655,7 +3680,14 @@ class MainWindow(QMainWindow):
             self._folder_dimmed = []
 
     def _folder_fade(self, eff, to: float, done=None) -> None:
+        old = getattr(eff, "_folder_anim", None)
+        if old is not None:
+            try:
+                old.stop()                      # a fade the other way is still running
+            except RuntimeError:
+                pass
         anim = QPropertyAnimation(eff, b"opacity", eff)
+        eff._folder_anim = anim
         anim.setDuration(400)
         anim.setStartValue(eff.opacity())
         anim.setEndValue(float(to))
@@ -3675,17 +3707,20 @@ class MainWindow(QMainWindow):
             self._folder_path = path
             h.set_listing(path, entries, crumb)
         elif kind == "preview":
-            path, pv = data
-            if h._pv_path and h._pv_path != path:
-                return                          # an older file
+            req, path, pv = data
+            if req != self._folder_pv_req:
+                return                          # an older file, folder or a closed preview
             h.set_preview(path, pv)
         elif kind == "error":
             req, text = data
+            if req != self._folder_req:
+                return                          # about a folder the user has left
             h.set_note(text)
             self._log.append_log(f"SYS: {text}")
 
     def _folder_want(self, path: str) -> None:
         from core import folder_view
+        self._folder_pv_req += 1                # a new folder: no old preview may land on it
         if path == "..":
             up = folder_view.parent(self._folder_path) if self._folder_path else None
             if up is None:
@@ -3698,13 +3733,15 @@ class MainWindow(QMainWindow):
         from core import folder_preview, folder_view
         if not folder_view.allowed(path):
             return
-        h = self._folder_holo
-        if h.view() != "preview":
-            h._pv_path = ""                     # a new file: accept its preview
+        self._folder_pv_req += 1
+        req = self._folder_pv_req
 
         def work():
-            self._folder_data_sig.emit("preview", (path, folder_preview.make(path, page, 900)))
+            self._folder_data_sig.emit("preview", (req, path, folder_preview.make(path, page, 900)))
         threading.Thread(target=work, daemon=True, name="folder-preview").start()
+
+    def _folder_drop_preview(self) -> None:
+        self._folder_pv_req += 1
 
     def _folder_open_app(self, path: str) -> None:
         from core import folder_view
@@ -3745,6 +3782,10 @@ class MainWindow(QMainWindow):
             self._gestures.stop()
             self._gestures = None
             self._log.append_log("SYS: Hand gestures off.")
+            if self.folder_open():
+                self._folder_holo.clear_pointer()
+                self._folder_holo.set_note("Hand gestures are off — voice works, or turn them on "
+                                           "with the GESTURES button.")
         if save:
             try:
                 from memory.config_manager import update_config

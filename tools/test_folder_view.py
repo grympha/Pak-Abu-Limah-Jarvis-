@@ -100,6 +100,31 @@ for i in range(2500):
     (big / f"f{i}.txt").touch()
 check("cap_entries", len(FV.list_folder(big)) == FV.MAX_ENTRIES)
 
+# ── review fixes ─────────────────────────────────────────────────────────────
+check("py_preview_not_open", FV.kind_of("tool.py") == "text" and not FV.can_open_in_app("tool.py"))
+touched = []
+_real_resolve = FV.Path.resolve
+FV.Path.resolve = lambda self, *a, **k: (touched.append(str(self)), _real_resolve(self, *a, **k))[1]
+check("network_resolve_none", FV.resolve(r"\\host\share\x") is None)
+check("network_allowed_false", not FV.allowed("//host/share"))
+check("network_never_touched", not any("host" in t for t in touched), touched)
+FV.Path.resolve = _real_resolve
+newest = tmp / "newest"; newest.mkdir()
+for i in range(2300):
+    f = newest / f"a{i:05d}.txt"; f.touch(); os.utime(f, (i, i))
+got = FV.list_folder(newest)
+check("cap_keeps_newest", len(got) == FV.MAX_ENTRIES and got[0].name == "a02299.txt", got[0].name if got else None)
+
+# a link named like a document that points at a program must not run
+FV.os.startfile = lambda p: started.append(str(p))
+n0 = len(started)
+(tmp / "report.pdf").write_text("x", encoding="utf-8")
+_res = FV.Path.resolve
+FV.Path.resolve = lambda self, *a, **k: (tmp / "tool.exe") if self.name == "report.pdf" else _res(self, *a, **k)
+out = FV.open_in_app(tmp / "report.pdf")
+FV.Path.resolve = _res
+check("link_to_program_refused", len(started) == n0 and "won't" in out.lower(), (started[n0:], out))
+
 src = (ROOT / "core" / "folder_view.py").read_text(encoding="utf-8")
 check("never_changes_files", not any(w in src for w in ("remove(", "unlink(", "rmtree", "rename(", "shutil.move", "copy")))
 

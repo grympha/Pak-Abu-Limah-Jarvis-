@@ -51,6 +51,8 @@ SWIPE_DIST = 0.22   # the wrist moves this much of the frame...
 SWIPE_TIME = 0.45   # ...within this many seconds
 SWIPE_GAP = 0.8     # seconds before another swipe can count
 SMOOTH = 0.35       # pointer smoothing: share of each new position taken
+PINCH_REACH = 1.1   # index tip at least this many palm lengths from the wrist:
+                    # a fist with the thumb resting on the curled index is not a pinch
 
 _TIPS = (8, 12, 16, 20)
 _PIPS = (6, 10, 14, 18)
@@ -151,6 +153,7 @@ class Pointer:
     def feed(self, landmarks, t: float) -> list:
         if not landmarks or len(landmarks) < 21:
             self._hist.clear()
+            self.pinching = False                # the hand left: the pinch is over
             return []
         try:
             pts = [_xy(p) for p in landmarks[:21]]
@@ -162,7 +165,8 @@ class Pointer:
         out = []
         gap = _d(pts[4], pts[8]) / palm
         pinched = False
-        if not self.pinching and gap < PINCH_ON:
+        reach = _d(pts[0], pts[8]) / palm
+        if not self.pinching and gap < PINCH_ON and reach > PINCH_REACH:
             self.pinching = pinched = True
         elif self.pinching and gap > PINCH_OFF:
             self.pinching = False

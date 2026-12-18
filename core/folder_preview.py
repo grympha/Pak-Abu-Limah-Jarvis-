@@ -12,6 +12,7 @@ Run off the Qt thread. Read only. Never raises. No Qt.
 from __future__ import annotations
 
 import io
+import threading
 import time
 from pathlib import Path
 from typing import NamedTuple
@@ -19,6 +20,7 @@ from typing import NamedTuple
 from core.folder_view import kind_of
 
 TEXT_LIMIT = 6000
+_PDF_LOCK = threading.Lock()                # PDFium is not thread-safe: one render at a time
 
 
 class Preview(NamedTuple):
@@ -54,6 +56,11 @@ def _card(p: Path, note: str = "") -> Preview:
 
 def pdf_page(path, page: int, width: int):
     import pypdfium2 as pdfium
+    with _PDF_LOCK:
+        return _pdf_page(pdfium, path, page, width)
+
+
+def _pdf_page(pdfium, path, page: int, width: int):
     doc = pdfium.PdfDocument(str(path))
     try:
         n = len(doc)

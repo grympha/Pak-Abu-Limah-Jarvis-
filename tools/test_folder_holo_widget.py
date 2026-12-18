@@ -112,6 +112,20 @@ n_before = len(got["preview"])
 w.pick(1)
 check("pick_empty_nothing", len(got["preview"]) == n_before, got["preview"])
 
+old = [Entry("ancient.txt", f"{base}\\ancient.txt", False, "text", -1e11, 1),
+       Entry("future.txt", f"{base}\\future.txt", False, "text", 1e14, 1)]
+w.set_listing(base, old, "Odd dates")
+check("odd_dates_paint", not w.grab().isNull())
+w.set_listing(base, entries, "Downloads")
+from PyQt6.QtWidgets import QWidget as _QW
+bar = _QW(w.parentWidget()) if w.parentWidget() else None
+host = _QW(); host.resize(1100, 560); host.show()
+w.setParent(host); w.setGeometry(0, 0, 1100, 560); w.show()
+bar = _QW(host); bar.setGeometry(200, 480, 600, 50); bar.show()
+check("floor_default", abs(w.floor_y() - 560) < 1, w.floor_y())
+w.keep_above(bar)
+check("floor_above_bar", w.floor_y() <= 480, w.floor_y())
+check("paints_with_bar", not w.grab().isNull())
 check("timer_runs_when_shown", w.animating())
 w.hide()
 check("timer_stops_when_hidden", not w.animating())

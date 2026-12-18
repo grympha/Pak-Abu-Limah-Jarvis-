@@ -52,6 +52,9 @@ _KINDS = {
 }
 # opened in their own app: documents and media only (an allowlist cannot grow a hole)
 _OPENABLE = {"image", "pdf", "video", "audio", "text", "office"}
+# shown as text, but Windows runs them when "opened": preview only
+_NEVER_OPEN = {"py", "pyw", "pyc", "pyz", "rb", "pl", "sh", "psd1", "ahk", "lua", "php", "r"}
+_SCAN_LIMIT = 50000                         # stop reading a folder after this many entries
 
 
 class Entry(NamedTuple):
@@ -95,7 +98,8 @@ def roots() -> list:
 
 def _root_of(path):
     try:
-        if _is_network(str(path)):
+        raw = str(path)
+        if _is_network(raw) or _is_network(os.path.expandvars(raw)):
             return None
         p = Path(path).resolve()
     except Exception:
@@ -120,6 +124,8 @@ def resolve(spoken: str):
     if not s:
         return None
     if re.search(r"[\\/:]", s):
+        if _is_network(s) or _is_network(os.path.expandvars(os.path.expanduser(s))):
+            return None                     # never reach out to another machine
         try:
             p = Path(os.path.expandvars(os.path.expanduser(s))).resolve()
         except Exception:
@@ -166,7 +172,7 @@ def list_folder(path) -> list:
     dirs, files = [], []
     with os.scandir(str(path)) as it:
         for e in it:
-            if len(dirs) + len(files) >= MAX_ENTRIES:
+            if len(dirs) + len(files) >= _SCAN_LIMIT:
                 break
             try:
                 if _hidden(e):
@@ -180,7 +186,7 @@ def list_folder(path) -> list:
             (dirs if is_dir else files).append(item)
     dirs.sort(key=lambda x: x.name.lower())
     files.sort(key=lambda x: -x.mtime)
-    return dirs + files
+    return (dirs + files)[:MAX_ENTRIES]      # sorted first, so the newest files stay
 
 
 def pages(entries: list) -> int:
@@ -193,6 +199,8 @@ def page_of(entries: list, page: int) -> list:
 
 
 def can_open_in_app(path) -> bool:
+    if Path(str(path)).suffix.lower().lstrip(".") in _NEVER_OPEN:
+        return False
     return kind_of(path) in _OPENABLE
 
 
@@ -202,9 +210,11 @@ def open_in_app(path) -> str:
     try:
         if not allowed(path):
             return "I can only show your own folders."
-        if not can_open_in_app(path) or Path(path).is_dir():
+        real = Path(path).resolve()             # a link runs its target: judge the target too
+        if (not allowed(real) or not can_open_in_app(path) or not can_open_in_app(real)
+                or real.is_dir()):
             return "I won't open that kind of file from here."
-        os.startfile(str(Path(path).resolve()))
+        os.startfile(str(real))
         return f"Opened {name} in its app."
     except Exception as e:
         return f"I couldn't open {name} ({e})."

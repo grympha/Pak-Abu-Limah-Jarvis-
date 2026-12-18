@@ -72,5 +72,16 @@ v = FP.make(tmp / "clip.mp4")
 check("video_kind", v.kind == "video" and v.png is None, v)
 check("title_is_name", p.title == "report.pdf", p.title)
 
+# ── PDFium is not thread-safe: one render at a time ─────────────────────────
+held = []
+_real_doc = pdfium.PdfDocument
+class Spy(_real_doc):
+    def __init__(self, *a, **k):
+        held.append(FP._PDF_LOCK.locked()); super().__init__(*a, **k)
+FP_pdfium = __import__("pypdfium2"); FP_pdfium.PdfDocument = Spy
+FP.make(pdf, 0)
+FP_pdfium.PdfDocument = _real_doc
+check("pdf_render_locked", held and all(held), held)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.stdout.flush(); os._exit(1 if fails else 0)

@@ -51,6 +51,7 @@ class FolderHolo(QWidget):
     want_preview = pyqtSignal(str, int)
     want_open = pyqtSignal(str)
     closed = pyqtSignal()
+    left_preview = pyqtSignal()           # back to the tiles: drop any preview in flight
 
     VEIL = 0.88          # how dark the veil over the rest of the window is
 
@@ -66,6 +67,7 @@ class FolderHolo(QWidget):
         self._t0 = time.monotonic()
         self._rects: list[QRectF] = []
         self._pv_path, self._pv = "", None
+        self._above = None                 # a sibling (the ask bar) the floor stays above
         self._pv_img: QImage | None = None
         self._text_off, self._text_screen = 0, 20
         self._frame: QImage | None = None
@@ -115,6 +117,11 @@ class FolderHolo(QWidget):
             self._hot = self._hit(self._ptr)
         self.update()
 
+    def clear_pointer(self) -> None:
+        """The hand is gone (gestures off): no ring left on screen."""
+        self._ptr = None
+        self.update()
+
     def pinch(self) -> None:
         self._pinch_at = time.monotonic()
         if self._view == "preview":
@@ -144,6 +151,8 @@ class FolderHolo(QWidget):
             if way == "down":
                 self._stop_video()
                 self._view, self._pv, self._pv_img = "tiles", None, None
+                self._pv_path = ""
+                self.left_preview.emit()
             elif pv is not None and pv.kind == "pdf":
                 nxt = pv.page + (1 if way == "left" else -1)
                 if 0 <= nxt < pv.pages:
@@ -163,6 +172,21 @@ class FolderHolo(QWidget):
                 self.want_folder.emit("..")
             self._layout()
         self.update()
+
+    def keep_above(self, widget) -> None:
+        """Draw the floor, beam and footer above this sibling (the ask bar)."""
+        self._above = widget
+        self.update()
+
+    def floor_y(self) -> float:
+        H = float(self.height())
+        w = self._above
+        try:
+            if w is not None and w.isVisible() and w.parentWidget() is self.parentWidget():
+                return max(H * 0.6, min(H, w.y() - 6.0 - self.y()))
+        except RuntimeError:               # the bar was deleted
+            self._above = None
+        return H
 
     def follow_parent(self) -> None:
         """Keep covering the parent widget whenever it is resized."""
@@ -300,22 +324,30 @@ class FolderHolo(QWidget):
 
     # ── painting ─────────────────────────────────────────────────────────────
     def paintEvent(self, _ev):
+        # An exception escaping a Qt virtual aborts the whole app, so nothing may.
         p = QPainter(self)
+        try:
+            self._paint_all(p)
+        except Exception as e:
+            print(f"[FolderHolo] paint failed: {e}")
+        finally:
+            p.end()
+
+    def _paint_all(self, p):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         t = time.monotonic() - self._t0
         W, H = self.width(), self.height()
         p.fillRect(self.rect(), _col(C.BG, self.VEIL))
-        self._paint_beam(p, W, H)
+        self._paint_beam(p, W, self.floor_y())
         if self._view == "tiles":
             self._layout()
             self._paint_tiles(p, t)
         else:
             self._paint_preview(p, t)
         self._paint_scan(p, W, H)
-        self._paint_text(p, W, H)
+        self._paint_text(p, W, self.floor_y())
         self._paint_ring(p)
-        p.end()
 
     def _paint_beam(self, p, W, H):
         base = QPointF(W / 2, H - 26)
@@ -409,7 +441,10 @@ class FolderHolo(QWidget):
         p.drawText(QRectF(4, 62, 92, 14), Qt.AlignmentFlag.AlignCenter, name)
         p.setFont(px_font(7.5))
         p.setPen(_col(C.TEXT_DIM, 0.95))
-        when = time.strftime("%d %b", time.localtime(e.mtime)) if e.mtime else ""
+        try:
+            when = time.strftime("%d %b", time.localtime(e.mtime)) if e.mtime else ""
+        except (OSError, OverflowError, ValueError):   # pre-1970 or far-future dates on Windows
+            when = ""
         p.drawText(QRectF(4, 77, 92, 12), Qt.AlignmentFlag.AlignCenter, when)
 
     def _card_quad(self, w: float, h: float):

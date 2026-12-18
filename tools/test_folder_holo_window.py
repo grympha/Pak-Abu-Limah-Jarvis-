@@ -137,6 +137,48 @@ win._cam_stream_sig.emit(True); pump()
 check("camera_closes", not win.folder_open())
 win._cam_stream_sig.emit(False); pump()
 
+# ── stale previews never pop up ──────────────────────────────────────────────
+from core import folder_preview as FPR
+ui.show_folder(str(tmp)); wait(lambda: win.folder_open() and len(win._folder_holo._entries) == 4)
+h = win._folder_holo
+win._folder_preview(str(tmp / "note0.txt"), 0)
+req_a = win._folder_pv_req
+win._folder_preview(str(tmp / "note1.txt"), 0)
+pv_a = FPR.make(tmp / "note0.txt")
+win._on_folder_data("preview", (req_a, str(tmp / "note0.txt"), pv_a))
+check("old_preview_dropped", h.view() == "tiles" or h._pv_path.endswith("note1.txt"), h._pv_path)
+check("newest_preview_shows", wait(lambda: h.view() == "preview" and h._pv_path.endswith("note1.txt")), h._pv_path)
+req_b = win._folder_pv_req                  # a preview still in flight when the user goes back
+h.swipe("down"); pump()
+win._on_folder_data("preview", (req_b, str(tmp / "note1.txt"), FPR.make(tmp / "note1.txt")))
+check("back_drops_inflight", h.view() == "tiles", h.view())
+ui.hide_folder(); pump(0.6)
+
+# ── reopen during the fade-out still dims ────────────────────────────────────
+ui.show_folder(str(tmp)); wait(lambda: win.folder_open()); pump(0.6)
+ui.hide_folder(); pump(0.1)
+ui.show_folder(str(tmp)); wait(lambda: win.folder_open()); pump(0.8)
+check("reopen_in_fade_dims", opacity(win._content_panel) <= 0.3, opacity(win._content_panel))
+ui.hide_folder(); pump(0.8)
+check("reopen_then_close_undims", opacity(win._content_panel) >= 0.99, opacity(win._content_panel))
+
+# ── an old error note never lands ────────────────────────────────────────────
+ui.show_folder(str(tmp)); wait(lambda: win.folder_open() and len(win._folder_holo._entries) == 4)
+win._folder_holo.set_note("")
+win._on_folder_data("error", (win._folder_req - 1, "I can't read that folder."))
+check("old_error_dropped", win._folder_holo._note == "", win._folder_holo._note)
+win._on_folder_data("error", (win._folder_req, "fresh note"))
+check("current_error_shown", win._folder_holo._note == "fresh note")
+ui.hide_folder(); pump(0.6)
+
+# ── Esc closes ───────────────────────────────────────────────────────────────
+from PyQt6.QtTest import QTest
+from PyQt6.QtCore import Qt as _Qt
+ui.show_folder(str(tmp)); wait(lambda: win.folder_open())
+win.activateWindow(); win.setFocus(); pump()
+QTest.keyClick(win.focusWidget() or win, _Qt.Key.Key_Escape); pump(0.6)
+check("esc_closes", not win.folder_open())
+
 # ── refusals ─────────────────────────────────────────────────────────────────
 n = len(logs)
 ui.show_folder("C:/Windows"); pump(0.5)
@@ -146,10 +188,30 @@ win._set_gestures(False); pump()
 ui.show_folder(str(tmp)); wait(lambda: win.folder_open())
 win._set_gestures(True); pump()
 check("gestures_on_after_open", made[-1].pointer_mode[-1:] == [True], made[-1].pointer_mode)
+made[-1].on_pointer("point", 0.5, 0.5); pump()
+win._set_gestures(False); pump()
+check("gestures_off_clears_ring", win._folder_holo._ptr is None)
+check("gestures_off_note", "GESTURES" in win._folder_holo._note, win._folder_holo._note)
+win._set_gestures(True); pump()
 ui.hide_folder(); pump(0.6)
 check("hide_folder", not win.folder_open() and made[-1].pointer_mode[-1] is False)
 check("confirm_not_dimmed", not hasattr(win, "_confirm_banner") or win._confirm_banner.graphicsEffect() is None
       or opacity(win._confirm_banner) >= 0.99)
+
+# ── KL look: the ask bar stays above the hologram ────────────────────────────
+win.close()
+LOOK["panels"] = "kl"
+kw = MainWindow(""); kw.resize(1300, 850); kw.show(); pump()
+if hasattr(kw, "_kl_overlay"):
+    kw._folder_sig.emit("open", str(tmp)); wait(lambda: kw.folder_open())
+    ask = kw._kl_overlay.ask
+    sib = ask.parentWidget().children()
+    check("kl_holo_in_scene", kw._folder_holo.parentWidget() is ask.parentWidget())
+    check("kl_ask_above_holo", sib.index(ask) > sib.index(kw._folder_holo))
+    pt = ask.mapTo(kw, ask.rect().center())
+    check("kl_ask_clickable", kw.childAt(pt) is ask or ask.isAncestorOf(kw.childAt(pt)), kw.childAt(pt))
+else:
+    check("kl_overlay_present", False)
 
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.stdout.flush(); os._exit(1 if fails else 0)
