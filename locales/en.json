@@ -21,6 +21,7 @@
   "ui.word.speaking": "SPEAKING",
   "ui.word.muted": "MUTED",
   "ui.word.sleeping": "SLEEPING",
+  "ui.word.no_mic": "NO MIC",
   "ui.word.initialising": "INITIALISING",
   "ui.word.confirm": "CONFIRM",
   "ui.word.cancel": "CANCEL",

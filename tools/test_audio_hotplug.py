@@ -77,6 +77,33 @@ g2 = AD.ChangeGate(settle=2); g2.feed(A); g2.feed(B)
 check("return_to_baseline_cancels", g2.feed(A) is False and g2.feed(A) is False)
 check("unreadable_ignored", AD.ChangeGate(settle=2).feed(None) is False)
 
+# ── a missing saved device is reported once, not on every idle check ────────
+import io, contextlib
+sys.modules["sounddevice"] = types.SimpleNamespace(
+    query_devices=lambda: [], query_hostapis=lambda: [],
+    _terminate=lambda: None, _initialize=lambda: None)
+_orig_list = AD.list_devices
+AD.list_devices = lambda kind: []
+try:
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        for _ in range(5):
+            AD.resolve("Headset (Gone)", "input")
+    check("missing_device_told_once", out.getvalue().count("cannot be opened") == 1,
+          out.getvalue())
+    AD.rescan()
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        AD.resolve("Headset (Gone)", "input")
+    check("told_again_after_device_change", out.getvalue().count("cannot be opened") == 1,
+          out.getvalue())
+finally:
+    AD.list_devices = _orig_list
+    if real_sd is not None:
+        sys.modules["sounddevice"] = real_sd
+    else:
+        sys.modules.pop("sounddevice", None)
+
 # ── main: the mic check re-scans first; the watcher is wired ────────────────
 import main
 order = []

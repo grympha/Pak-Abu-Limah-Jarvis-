@@ -352,6 +352,11 @@ def mark_changed() -> None:
     _pending.set()
 
 
+# Saved devices already reported missing. The idle loop asks every few
+# seconds while there is no mic; saying it once is enough until devices change.
+_warned: set = set()
+
+
 def rescan() -> bool:
     """Make PortAudio read the device list again and drop every cached answer.
     Never raises. Call only when no stream is open."""
@@ -360,6 +365,7 @@ def rescan() -> bool:
     with _cache_lock:
         _cache = None
     _probe_results.clear()
+    _warned.clear()
     _chosen_api["input"] = _chosen_api["output"] = None
     try:
         import sounddevice as sd
@@ -541,8 +547,10 @@ def resolve(name: str, kind: str):
             if partial is not None:
                 return partial
 
-        print(f"[Audio] Saved {kind} device '{wanted}' cannot be opened at "
-              f"{_RATES.get(kind)} Hz on any host API — using system default")
+        if (kind, wanted) not in _warned:
+            _warned.add((kind, wanted))
+            print(f"[Audio] Saved {kind} device '{wanted}' cannot be opened at "
+                  f"{_RATES.get(kind)} Hz on any host API — using system default")
         return None
     except Exception as e:
         print(f"[Audio] resolve({kind}) failed: {e} — using system default")

@@ -21,6 +21,7 @@
   "ui.word.speaking": "BERCAKAP",
   "ui.word.muted": "SENYAP",
   "ui.word.sleeping": "TIDUR",
+  "ui.word.no_mic": "TIADA MIK",
   "ui.word.initialising": "BERSEDIA",
   "ui.word.confirm": "SAHKAN",
   "ui.word.cancel": "BATAL",

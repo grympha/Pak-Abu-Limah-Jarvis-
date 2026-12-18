@@ -883,13 +883,23 @@ class JarvisLive:
         """Called from the detector thread when 'Hey Jarvis' is heard."""
         self.wake(reason="wake word")
 
+    def _set_listening(self) -> None:
+        """PAK ABU: LISTENING only while a mic is open. With none the window
+        said "listening" to nobody; NO_MIC shows "ready to help" instead
+        (typing still works), and the mic opening turns LISTENING back on."""
+        if getattr(self, "_mic_open", False):
+            self.ui.set_state("LISTENING")
+        else:
+            self._no_mic_state = True
+            self.ui.set_state("NO_MIC")
+
     def wake(self, reason: str = "wake word") -> None:
         if self._awake:
             return
         self._awake = True
         self._last_user_speech = time.monotonic()   # start the auto-sleep clock now
         if not self.ui.muted:
-            self.ui.set_state("LISTENING")
+            self._set_listening()
         self.ui.write_log(f"SYS: Awake — {reason}.")
 
     def sleep(self, reason: str = "timeout") -> None:
@@ -1418,7 +1428,7 @@ class JarvisLive:
         if value:
             self.ui.set_state("SPEAKING")
         elif not self.ui.muted:
-            self.ui.set_state("LISTENING")
+            self._set_listening()
 
     def set_push_to_talk(self, enabled: bool) -> str:
         """Turn hold-to-talk on or off. Returns the scope actually achieved."""
@@ -1767,7 +1777,7 @@ class JarvisLive:
                 update_memory({category: {key: {"value": value}}})
                 print(f"[Memory] 💾 save_memory: {category}/{key} = {value}")
             if not self.ui.muted:
-                self.ui.set_state("LISTENING")
+                self._set_listening()
             return types.FunctionResponse(
                 id=fc.id, name=name,
                 response={"result": "ok", "silent": True}
@@ -1933,7 +1943,7 @@ class JarvisLive:
             self.speak_error(name, e)
 
         if not self.ui.muted:
-            self.ui.set_state("LISTENING")
+            self._set_listening()
 
         # How long the tool itself took. A long silence after a tool call is
         # either this number or the model's own time before and after it — and
@@ -2074,10 +2084,17 @@ class JarvisLive:
                 print(f"[JARVIS] 🎤 Input device: {_mic_name}")
             # Chosen mic, else the default, else wait for one — never end
             # the session over a missing mic (see _mic_until_open).
-            _mic_stream = await _mic_until_open(
-                _open_mic, _mic_dev, lambda t: self.ui.write_log(f"SYS: {t}"))
+            def _no_mic_note(t):
+                self.ui.write_log(f"SYS: {t}")
+                if getattr(self, "_awake", True) and not self.ui.muted:
+                    self._set_listening()
+            _mic_stream = await _mic_until_open(_open_mic, _mic_dev, _no_mic_note)
 
             self._mic_open = True
+            if getattr(self, "_no_mic_state", False):
+                self._no_mic_state = False
+                if not self.ui.muted:
+                    self._set_listening()
             with _mic_stream:
                 print("[JARVIS] 🎤 Mic stream open")
                 while True:
@@ -3032,7 +3049,7 @@ class JarvisLive:
                         self.ui.write_log("SYS: " + _t("ui.log.online_sleeping", name=self._asst_name, phrase="Hey Jarvis"))
                     else:
                         self._awake = True
-                        self.ui.set_state("LISTENING")
+                        self._set_listening()
                         from core.i18n import t as _t
                         self.ui.write_log("SYS: " + _t("ui.log.online", name=self._asst_name))
 

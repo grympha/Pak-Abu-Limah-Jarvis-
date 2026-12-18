@@ -74,5 +74,22 @@ async def scenario(ready_after, type_after):
 check("idle_ends_when_mic_appears", asyncio.run(scenario(5, None)) == "mic")
 check("idle_ends_when_user_types", asyncio.run(scenario(None, 0.1)) == "typed")
 
+# with no mic open the window must not say "listening"
+import types as _t
+states = []
+fake = _t.SimpleNamespace(ui=_t.SimpleNamespace(set_state=states.append), _mic_open=False)
+main.JarvisLive._set_listening(fake)
+check("no_mic_not_listening", states == ["NO_MIC"], states)
+fake._mic_open = True; states.clear()
+main.JarvisLive._set_listening(fake)
+check("mic_open_listening", states == ["LISTENING"], states)
+import json
+for lang in ("en", "ms"):
+    d = json.loads((ROOT / "locales" / f"{lang}.json").read_text(encoding="utf-8"))
+    check(f"no_mic_word_{lang}", bool(d.get("ui.word.no_mic")))
+msrc = (ROOT / "main.py").read_text(encoding="utf-8")
+check("no_bare_listening_left", msrc.count('self.ui.set_state("LISTENING")') == 1,
+      msrc.count('self.ui.set_state("LISTENING")'))
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.stdout.flush(); os._exit(1 if fails else 0)
