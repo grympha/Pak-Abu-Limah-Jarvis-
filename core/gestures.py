@@ -6,7 +6,7 @@
 
 While the folder hologram is open the window turns on POINTER MODE, and then
 also (core: Pointer):
-    ☝ point             -> the ring follows the index fingertip
+    ☝ point             -> the ring follows the index knuckle (steady through a pinch)
     🤏 pinch             -> pick (once per pinch)
     ⇆ ⇣ quick swipe      -> left / right / down (once, with a gap after)
 Out of pointer mode none of these fire.
@@ -50,7 +50,17 @@ PINCH_OFF = 0.42    # ...and farther than this = let go (hysteresis)
 SWIPE_DIST = 0.22   # the wrist moves this much of the frame...
 SWIPE_TIME = 0.45   # ...within this many seconds
 SWIPE_GAP = 0.8     # seconds before another swipe can count
-SMOOTH = 0.35       # pointer smoothing: share of each new position taken
+# pointer smoothing (a "one euro" filter): heavy while the hand is still, so the
+# ring does not shake, and light while it moves, so the ring does not lag
+EURO_MIN_CUTOFF = 1.0   # Hz, the smoothing for a still hand
+EURO_BETA = 4.0         # how fast smoothing falls away as the hand speeds up
+EURO_D_CUTOFF = 1.0     # Hz, smoothing of the speed estimate itself
+# the part of the camera picture that maps to the whole hologram: reaching an
+# edge tile needs a comfortable move, not the edge of the camera's view
+# (measured at the index knuckle, which aims the pointer: it stays put while the
+# fingertips close for a pinch, so a pinch lands where it was aimed)
+REACH_X = (0.12, 0.88)
+REACH_Y = (0.25, 0.85)
 PINCH_REACH = 1.1   # index tip at least this many palm lengths from the wrist:
                     # a fist with the thumb resting on the curled index is not a pinch
 
@@ -137,6 +147,35 @@ class Tracker:
         return None
 
 
+class _OneEuro:
+    """One-dimensional one euro filter (Casiez et al., 2012)."""
+
+    def __init__(self):
+        self.x = self.dx = None
+        self.t = None
+
+    @staticmethod
+    def _alpha(cutoff: float, dt: float) -> float:
+        tau = 1.0 / (2 * math.pi * cutoff)
+        return 1.0 / (1.0 + tau / dt)
+
+    def __call__(self, x: float, t: float) -> float:
+        if self.x is None or self.t is None or t <= self.t:
+            self.x, self.dx, self.t = x, 0.0, t
+            return x
+        dt = t - self.t
+        self.t = t
+        a_d = self._alpha(EURO_D_CUTOFF, dt)
+        self.dx = self.dx + a_d * ((x - self.x) / dt - self.dx)
+        a = self._alpha(EURO_MIN_CUTOFF + EURO_BETA * abs(self.dx), dt)
+        self.x = self.x + a * (x - self.x)
+        return self.x
+
+
+def _reach(v: float, span) -> float:
+    return min(1.0, max(0.0, (v - span[0]) / (span[1] - span[0])))
+
+
 class Pointer:
     """Pointer mode: frames -> ("point", x, y), ("pinch",), ("swipe", dir).
 
@@ -146,6 +185,7 @@ class Pointer:
 
     def __init__(self):
         self.pos: tuple | None = None
+        self._fx, self._fy = _OneEuro(), _OneEuro()
         self.pinching = False
         self._hist: list = []
         self._last_swipe = -1e9
@@ -170,12 +210,9 @@ class Pointer:
             self.pinching = pinched = True
         elif self.pinching and gap > PINCH_OFF:
             self.pinching = False
-        tip = pts[8] if not self.pinching else ((pts[4][0] + pts[8][0]) / 2, (pts[4][1] + pts[8][1]) / 2)
-        nx, ny = min(1.0, max(0.0, 1.0 - tip[0])), min(1.0, max(0.0, tip[1]))
-        if self.pos is None:
-            self.pos = (nx, ny)
-        else:
-            self.pos = (self.pos[0] + SMOOTH * (nx - self.pos[0]), self.pos[1] + SMOOTH * (ny - self.pos[1]))
+        aim = pts[5]                          # index knuckle: still while the fingers pinch
+        nx, ny = _reach(1.0 - aim[0], REACH_X), _reach(aim[1], REACH_Y)
+        self.pos = (min(1.0, max(0.0, self._fx(nx, t))), min(1.0, max(0.0, self._fy(ny, t))))
         out.append(("point", self.pos[0], self.pos[1]))
         if pinched:
             out.append(("pinch",))
@@ -227,6 +264,7 @@ class Worker(threading.Thread):
     wants it); pause(False) takes it back."""
 
     FPS = 15
+    POINTER_FPS = 30        # while pointing at the hologram: a ring that moves every 33 ms
     RETRY = 10.0      # seconds between looks for a camera when none is free
 
     def __init__(self, on_gesture, on_status=None, model_path: Path | None = None,
@@ -248,6 +286,9 @@ class Worker(threading.Thread):
 
     def pause(self, on: bool) -> None:
         (self._paused.set if on else self._paused.clear)()
+
+    def frame_step(self) -> float:
+        return 1.0 / (self.POINTER_FPS if self._pointer_on.is_set() else self.FPS)
 
     def set_pointer_mode(self, on: bool) -> None:
         """Point, pinch and swipes on (folder hologram open) or off."""
@@ -309,7 +350,6 @@ class Worker(threading.Thread):
         cam = None
         t0 = time.monotonic()
         last_ts = -1
-        step = 1.0 / self.FPS
         missing_said = False
         on_said = False
         try:
@@ -357,7 +397,7 @@ class Worker(threading.Thread):
                     mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
                 hands = getattr(res, "hand_landmarks", None) or []
                 self._step(hands, tick - t0)
-                spare = step - (time.monotonic() - tick)
+                spare = self.frame_step() - (time.monotonic() - tick)
                 if spare > 0:
                     self._halt.wait(spare)
         except Exception as e:

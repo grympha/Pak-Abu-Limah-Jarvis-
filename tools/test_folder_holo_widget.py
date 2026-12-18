@@ -22,6 +22,7 @@ def check(name, ok, info=""):
 from core.folder_view import Entry
 from core.folder_preview import Preview
 from gui.folder_holo import FolderHolo
+from PyQt6.QtCore import Qt
 
 base = "C:\\Users\\User\\Downloads"
 entries = [Entry(f"Folder {i}", f"{base}\\Folder {i}", True, "folder", 0.0, 0) for i in range(3)]
@@ -126,6 +127,36 @@ check("floor_default", abs(w.floor_y() - 560) < 1, w.floor_y())
 w.keep_above(bar)
 check("floor_above_bar", w.floor_y() <= 480, w.floor_y())
 check("paints_with_bar", not w.grab().isNull())
+# ── the ring glides, the highlight does not flicker ──
+w.set_listing(base, entries, "Downloads")
+r0, r1 = w.tile_rect(0), w.tile_rect(1)
+w.pointer(r0.center().x() / w.width(), r0.center().y() / w.height())
+w.advance(1.0)
+check("ring_settles", w.ring_pos() is not None and abs(w.ring_pos().x() - r0.center().x()) < 2, w.ring_pos())
+w.pointer(r1.center().x() / w.width(), r1.center().y() / w.height())
+w.advance(1 / 60)
+rx = w.ring_pos().x()
+check("ring_glides", r0.center().x() < rx < r1.center().x(), (r0.center().x(), rx, r1.center().x()))
+w.pointer(r0.center().x() / w.width(), r0.center().y() / w.height())
+mid = (r0.center().x() + r1.center().x()) / 2 + (r1.center().x() - r0.center().x()) * 0.06
+w.pointer(mid / w.width(), r0.center().y() / w.height())
+check("hot_holds_near_edge", w.hot() == 0, w.hot())
+w.pointer((r1.center().x() - 2) / w.width(), r1.center().y() / w.height())
+check("hot_moves_when_clear", w.hot() == 1, w.hot())
+
+# ── mouse wheel pages, like a swipe ──
+from PyQt6.QtGui import QWheelEvent
+from PyQt6.QtCore import QPoint, QPointF as _QPF
+def wheel(dy):
+    ev = QWheelEvent(_QPF(50, 50), _QPF(50, 50), QPoint(0, 0), QPoint(0, dy), Qt.MouseButton.NoButton,
+                     Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
+    QApplication.sendEvent(w, ev)
+w.set_listing(base, entries, "Downloads")
+wheel(-120)
+check("wheel_down_next_page", w.page() == 1, w.page())
+wheel(120)
+check("wheel_up_previous_page", w.page() == 0, w.page())
+
 check("timer_runs_when_shown", w.animating())
 w.hide()
 check("timer_stops_when_hidden", not w.animating())

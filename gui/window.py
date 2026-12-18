@@ -3541,6 +3541,14 @@ class MainWindow(QMainWindow):
         self._folder_holo.want_open.connect(self._folder_open_app)
         self._folder_holo.left_preview.connect(self._folder_drop_preview)
         self._folder_pv_req = 0
+        from PyQt6.QtGui import QShortcut, QKeySequence
+        self._folder_keys = []
+        for key, way in ((Qt.Key.Key_PageDown, "left"), (Qt.Key.Key_PageUp, "right"),
+                         (Qt.Key.Key_Right, "left"), (Qt.Key.Key_Left, "right")):
+            sc = QShortcut(QKeySequence(key), self)          # the ask box keeps its own arrows
+            sc.setEnabled(False)
+            sc.activated.connect(lambda way=way: self._folder_holo.swipe(way))
+            self._folder_keys.append(sc)
         self._folder_sig.connect(self._on_folder)
         self._folder_data_sig.connect(self._on_folder_data)
         self._pointer_sig.connect(self._on_pointer)
@@ -3617,6 +3625,8 @@ class MainWindow(QMainWindow):
             h.setParent(self._hud_cam_stack)
             h.follow_parent()
         h.setGeometry(h.parentWidget().rect())
+        for sc in self._folder_keys:
+            sc.setEnabled(True)
         h.show()
         h.raise_()
         if host is not None and h.parentWidget() is host:
@@ -3641,6 +3651,8 @@ class MainWindow(QMainWindow):
         if not getattr(self, "_folder_is_open", False):
             return
         self._folder_is_open = False
+        for sc in self._folder_keys:
+            sc.setEnabled(False)
         self._folder_req += 1                   # late listings are dropped
         self._folder_pv_req += 1                # ...and late previews
         self._folder_holo.hide()                # also stops its video and timer

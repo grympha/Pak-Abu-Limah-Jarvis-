@@ -185,6 +185,58 @@ P, _ = run_pointer([point] * 3 + [pinch_hand()] * 3)
 P.feed(None, 1.0)
 check("hand_gone_ends_pinch", not P.pinching)
 
+# ── smooth pointer: steady when still, quick when moving, no edge-reaching ──
+import random, statistics
+random.seed(7)
+P = G.Pointer()
+xs = []
+for i in range(90):                                    # a still hand with camera noise, 30 fps
+    jit = shifted(point, random.uniform(-0.006, 0.006), random.uniform(-0.006, 0.006))
+    ev = [e for e in P.feed(jit, i / 30) if e[0] == "point"]
+    xs.append(ev[-1][1])
+check("still_hand_steady", statistics.pstdev(xs[30:]) < 0.0025, statistics.pstdev(xs[30:]))
+P = G.Pointer()
+for i in range(30):
+    P.feed(point, i / 30)
+x0 = [e for e in P.feed(point, 1.0) if e[0] == "point"][-1][1]
+far = shifted(point, -0.25)                            # a quick move across
+xs = [[e for e in P.feed(far, 1.0 + (i + 1) / 30) if e[0] == "point"][-1][1] for i in range(6)]
+target = [e for e in G.Pointer().feed(far, 0.0) if e[0] == "point"][-1][1]
+check("fast_move_follows", abs(xs[3] - target) < 0.15 * abs(target - x0), (x0, xs, target))
+def settle(h):
+    P = G.Pointer(); ev = []
+    for i in range(40):
+        ev = P.feed(h, i / 30)
+    return [e for e in ev if e[0] == "point"][-1]
+tip_at = lambda x, y: [(px + (x - point[5][0]), py + (y - point[5][1]), z) for px, py, z in point]   # aims by the knuckle
+check("reach_right_edge", settle(tip_at(0.12, 0.5))[1] >= 0.98, settle(tip_at(0.12, 0.5)))
+check("reach_left_edge", settle(tip_at(0.88, 0.5))[1] <= 0.02, settle(tip_at(0.88, 0.5)))
+check("reach_top_bottom", settle(tip_at(0.5, 0.25))[2] <= 0.02 and settle(tip_at(0.5, 0.85))[2] >= 0.98,
+      (settle(tip_at(0.5, 0.25)), settle(tip_at(0.5, 0.85))))
+
+# a pinch must not move the pointer: it lands on the tile it was aimed at
+P = G.Pointer()
+for i in range(20):
+    P.feed(point, i / 30)
+before = P.pos
+def curl(k):                       # index tip curls down toward the thumb as the pinch closes
+    h = list(point)
+    tip = (point[8][0] - 0.03 * k, point[8][1] + 0.10 * k, 0.0)
+    h[8] = tip
+    h[4] = (tip[0] - 0.05 * (1 - k), tip[1] + 0.02 * (1 - k), 0.0)
+    return h
+ev = []
+for i in range(20, 30):
+    ev += P.feed(curl(min(1.0, (i - 19) / 5)), i / 30)
+pts = [e for e in ev if e[0] == "point"]
+check("pinch_holds_pointer", ("pinch",) in ev and all(abs(e[1] - before[0]) < 0.01 and abs(e[2] - before[1]) < 0.01 for e in pts),
+      (before, pts[:3]))
+
+w = G.Worker(on_gesture=lambda a: None, on_pointer=lambda *e: None, model_path=Path("no/such.task"))
+check("idle_rate", abs(w.frame_step() - 1 / 15) < 1e-6, w.frame_step())
+w.set_pointer_mode(True)
+check("pointer_rate_30", abs(w.frame_step() - 1 / 30) < 1e-6, w.frame_step())
+
 T = G.Tracker()
 out = [T.feed(fist, i / 30, pinching=True) for i in range(45)]
 check("pinch_never_mutes", not any(out), [f for f in out if f])

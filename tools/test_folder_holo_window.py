@@ -171,6 +171,25 @@ win._on_folder_data("error", (win._folder_req, "fresh note"))
 check("current_error_shown", win._folder_holo._note == "fresh note")
 ui.hide_folder(); pump(0.6)
 
+# ── keys page while the hologram is open ─────────────────────────────────────
+from PyQt6.QtTest import QTest as _QT
+from PyQt6.QtCore import Qt as _Q
+for i in range(20):
+    (tmp / f"many{i:02d}.txt").write_text("x", encoding="utf-8")
+ui.show_folder(str(tmp)); wait(lambda: win.folder_open() and len(win._folder_holo._entries) > 12)
+win.activateWindow(); win._folder_holo.setFocus(); pump()
+_QT.keyClick(win.focusWidget() or win, _Q.Key.Key_PageDown); pump()
+check("pagedown_next", win._folder_holo.page() == 1, win._folder_holo.page())
+_QT.keyClick(win.focusWidget() or win, _Q.Key.Key_PageUp); pump()
+check("pageup_previous", win._folder_holo.page() == 0, win._folder_holo.page())
+_QT.keyClick(win.focusWidget() or win, _Q.Key.Key_Right); pump()
+check("right_arrow_next", win._folder_holo.page() == 1, win._folder_holo.page())
+_QT.keyClick(win.focusWidget() or win, _Q.Key.Key_Left); pump()
+check("left_arrow_previous", win._folder_holo.page() == 0, win._folder_holo.page())
+ui.hide_folder(); pump(0.6)
+for i in range(20):
+    (tmp / f"many{i:02d}.txt").unlink()
+
 # ── Esc closes ───────────────────────────────────────────────────────────────
 from PyQt6.QtTest import QTest
 from PyQt6.QtCore import Qt as _Qt

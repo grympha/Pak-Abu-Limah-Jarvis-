@@ -62,7 +62,9 @@ class FolderHolo(QWidget):
         self._path, self._entries, self._crumb = "", [], ""
         self._page, self._hot, self._view = 0, -1, "tiles"
         self._note, self._note_at = "", 0.0
-        self._ptr: QPointF | None = None
+        self._ptr: QPointF | None = None       # where the hand points (target)
+        self._ring: QPointF | None = None      # where the ring is drawn: glides to the target
+        self._last_tick = time.monotonic()
         self._pinch_at = 0.0
         self._t0 = time.monotonic()
         self._rects: list[QRectF] = []
@@ -72,9 +74,11 @@ class FolderHolo(QWidget):
         self._text_off, self._text_screen = 0, 20
         self._frame: QImage | None = None
         self._player = self._sink = None
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self._wheel = 0
         self._timer = QTimer(self)
-        self._timer.setInterval(33)
-        self._timer.timeout.connect(self.update)
+        self._timer.setInterval(16)            # ~60 fps, so the ring glides between hand readings
+        self._timer.timeout.connect(self._on_tick)
 
     # ── what the window tells it ─────────────────────────────────────────────
     def set_listing(self, path: str, entries: list, crumb: str) -> None:
@@ -111,16 +115,57 @@ class FolderHolo(QWidget):
         self.update()
 
     # ── what the hand (or voice) does ────────────────────────────────────────
+    RING_RATE = 18.0     # per second: how quickly the drawn ring catches up with the hand
+    HOLD = 0.25          # share of a tile the pointer must be nearer another tile to move the highlight
+
     def pointer(self, x: float, y: float) -> None:
         self._ptr = QPointF(max(0.0, min(1.0, x)) * self.width(), max(0.0, min(1.0, y)) * self.height())
+        if self._ring is None:
+            self._ring = QPointF(self._ptr)
         if self._view == "tiles":
-            self._hot = self._hit(self._ptr)
+            self._hot = self._hit(self._ptr, keep=self._hot)
         self.update()
 
     def clear_pointer(self) -> None:
         """The hand is gone (gestures off): no ring left on screen."""
-        self._ptr = None
+        self._ptr = self._ring = None
         self.update()
+
+    def advance(self, dt: float) -> None:
+        """Move the drawn ring toward the hand by `dt` seconds' worth."""
+        if self._ptr is None or self._ring is None:
+            return
+        k = 1.0 - math.exp(-max(0.0, dt) * self.RING_RATE)
+        self._ring = QPointF(self._ring.x() + (self._ptr.x() - self._ring.x()) * k,
+                             self._ring.y() + (self._ptr.y() - self._ring.y()) * k)
+
+    def ring_pos(self):
+        return self._ring
+
+    def _on_tick(self) -> None:
+        now = time.monotonic()
+        self.advance(min(0.1, now - self._last_tick))
+        self._last_tick = now
+        self.update()
+
+    def wheelEvent(self, ev) -> None:
+        self._wheel += ev.angleDelta().y()
+        while abs(self._wheel) >= 120:
+            way = "left" if self._wheel < 0 else "right"     # wheel down = next page
+            self._wheel += 120 if self._wheel < 0 else -120
+            self.swipe(way)
+        ev.accept()
+
+    def keyPressEvent(self, ev) -> None:
+        k = ev.key()
+        if k in (Qt.Key.Key_PageDown, Qt.Key.Key_Right):
+            self.swipe("left")
+        elif k in (Qt.Key.Key_PageUp, Qt.Key.Key_Left):
+            self.swipe("right")
+        else:
+            super().keyPressEvent(ev)
+            return
+        ev.accept()
 
     def pinch(self) -> None:
         self._pinch_at = time.monotonic()
@@ -312,15 +357,20 @@ class FolderHolo(QWidget):
         n = len(page_of(self._entries, self._page))
         self._rects = [QPolygonF(self._corners(i)).boundingRect() for i in range(n)]
 
-    def _hit(self, p: QPointF) -> int:
+    def _hit(self, p: QPointF, keep: int = -1) -> int:
+        """The tile under the pointer. The one already lit stays lit until the
+        pointer is clearly nearer another, so it does not flicker at an edge."""
         if not self._rects:
             self._layout()
-        best, bd = -1, 1e9
-        for i, r in enumerate(self._rects):
-            d = math.hypot(r.center().x() - p.x(), r.center().y() - p.y())
-            if d < bd:
-                best, bd = i, d
-        return best if best >= 0 and bd < self._tile() * 0.7 else -1
+        reach = self._tile() * 0.95             # covers the gap between tiles: no dark spot to cross
+        dist = [math.hypot(r.center().x() - p.x(), r.center().y() - p.y()) for r in self._rects]
+        if not dist:
+            return -1
+        best = min(range(len(dist)), key=dist.__getitem__)
+        if 0 <= keep < len(dist) and dist[keep] < reach * 1.15 \
+                and dist[best] > dist[keep] - self._tile() * self.HOLD:
+            return keep
+        return best if dist[best] < reach else -1
 
     # ── painting ─────────────────────────────────────────────────────────────
     def paintEvent(self, _ev):
@@ -543,7 +593,7 @@ class FolderHolo(QWidget):
         p.setPen(_col(C.PRI, 0.85))
         if self._view == "tiles":
             foot = f"PAGE {self._page + 1} OF {pages(self._entries)}  ·  {len(self._entries)} ITEMS"
-            legend = "✌ close  ·  ⇣ swipe: up a folder\n⇆ swipe: page  ·  🤏 pinch: preview"
+            legend = "✌ close  ·  ⇣ swipe: up a folder\n⇆ swipe, wheel or ← →: page  ·  🤏 pinch: preview"
         else:
             pv = self._pv
             foot = (f"PAGE {pv.page + 1} OF {pv.pages}  ·  " if pv is not None and pv.kind == "pdf" else "") \
@@ -559,13 +609,13 @@ class FolderHolo(QWidget):
             p.drawText(QRectF(0, H - 70, W, 20), Qt.AlignmentFlag.AlignHCenter, self._note)
 
     def _paint_ring(self, p):
-        if self._ptr is None:
+        if self._ring is None:
             return
         k = 0.55 if time.monotonic() - self._pinch_at < 0.18 else 1.0
         r = 22 * k
         p.setPen(QPen(_col(C.ACC, 0.95), 2))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawEllipse(self._ptr, r, r)
+        p.drawEllipse(self._ring, r, r)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(_col(C.ACC, 0.95))
-        p.drawEllipse(self._ptr, 5 * k, 5 * k)
+        p.drawEllipse(self._ring, 5 * k, 5 * k)
