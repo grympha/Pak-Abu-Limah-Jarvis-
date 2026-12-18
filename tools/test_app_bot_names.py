@@ -1,4 +1,4 @@
-"""Pak Abu knows the user's Grok Bot bot names, so "message Lola" goes to Grok Bot
+"""Pak Abu knows the user's Grok Bot bot names, so "message Mira" goes to Grok Bot
 and not to WhatsApp (plugins/app_prompt.py).
 
   * Each time Grok Bot's sidebar is read, the bot names are saved
@@ -26,9 +26,9 @@ from plugins import app_prompt as A
 tmp = Path(tempfile.mkdtemp()) / "app_bots.json"
 A.BOTS_FILE = tmp
 
-check("no_file_plain_description", "Lola" not in A._describe() and A._saved_bots() == [])
+check("no_file_plain_description", "Mira" not in A._describe() and A._saved_bots() == [])
 
-bots = ["Lola Chief Of Staff", "Deraman - FPL Manager", "Obot - CMS Assistant"]
+bots = ["Mira Chief Of Staff", "Kassim - Football Manager", "Robo - Web Assistant"]
 A._entries = lambda app: [(b, object()) for b in bots]
 check("reading_grok_list", A._chats("grok") == bots)
 check("names_saved", json.loads(tmp.read_text(encoding="utf-8")).get("grok") == bots,

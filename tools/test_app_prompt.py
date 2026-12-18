@@ -58,10 +58,10 @@ check("claude_user_sends", "send" in out.lower() and "claude" in out.lower(), ou
 
 # ── ChatGPT: focus, new chat, paste, Enter, clipboard put back ──────────────
 reset()
-out = A.run({"app": "chatgpt", "prompt": "Summarise today's XAUUSD news"})
+out = A.run({"app": "chatgpt", "prompt": "Summarise today's Expense news"})
 keys = [x[1:] for x in log if x[0] == "keys"]
 check("gpt_new_chat_then_paste_then_enter", keys == [("ctrl", "n"), ("ctrl", "v"), ("enter",)], keys)
-check("gpt_pastes_the_prompt", ("clip", "Summarise today's XAUUSD news") in log, log)
+check("gpt_pastes_the_prompt", ("clip", "Summarise today's Expense news") in log, log)
 check("gpt_clipboard_restored", state["clip"] == "user's clipboard", state["clip"])
 check("gpt_says_sent", "sent" in out.lower() and "chatgpt" in out.lower(), out)
 
