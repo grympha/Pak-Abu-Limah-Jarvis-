@@ -36,61 +36,75 @@ check("parse_messages", A._grok_parse(pairs) == [
 
 
 # ── the watcher ──────────────────────────────────────────────────────────────
+T = [0.0]
 class Player:
     def __init__(self, can_say=True):
         self.said, self.shown, self.logs = [], [], []
         if can_say:
-            self.request_say = lambda t: self.said.append(t)
+            self.request_say = lambda t: self.said.append((T[0], t))
     def show_content(self, title, text): self.shown.append((title, text))
     def write_log(self, t): self.logs.append(t)
 
 
-def watch(script, player, before=("You 1:00:00 PM",), quiet=45, limit=600):
+def watch(script, player, before=("You 12:59:00 PM",), quiet=8, follow=180, limit=600):
     """script: [(from_time, messages)] - what the chat shows from that second on."""
-    t = [0.0]
+    T[0] = 0.0
     def read():
         cur = None
         for start, msgs in script:
-            if t[0] >= start:
+            if T[0] >= start:
                 cur = msgs
         if isinstance(cur, Exception):
             raise cur
         return cur or []
-    def sleep(s): t[0] += s
-    A._watch_reply(BOT, set(before), player, read=read, sleep=sleep, clock=lambda: t[0],
-                   quiet=quiet, limit=limit)
-    return t[0]
+    def sleep(s): T[0] += s
+    A._watch_reply(BOT, set(before), player, read=read, sleep=sleep, clock=lambda: T[0],
+                   quiet=quiet, follow=follow, limit=limit, every=1)
+    return T[0]
 
-old = [("You 1:00:00 PM", "You", "Bila?")]
+old = [("You 12:59:00 PM", "You", "earlier")]
+mine = ("You 1:00:00 PM", "You", "Bila?")
 m1 = (f"{BOT} 1:00:10 PM", BOT, "Aku semak jadual sekarang.")
 m2 = (f"{BOT} 1:00:50 PM", BOT, "GW16 deadline Sabtu 19:00. Team 1 dapat 55 mata.")
 other = ("Mira Chief Of Staff 1:00:20 PM", "Mira Chief Of Staff", "Unrelated")
+chat = old + [mine]
 p = Player()
-end = watch([(0, old), (10, old + [m1]), (20, old + [m1, other]), (50, old + [m1, other, m2])], p)
-check("waits_for_quiet_after_last_message", 95 <= end < 110, end)
-check("said_once", len(p.said) == 1, p.said)
-said = p.said[0] if p.said else ""
-check("says_both_messages", "Aku semak" in said and "55 mata" in said, said)
+end = watch([(0, chat), (10, chat + [m1]), (20, chat + [m1, other]), (50, chat + [m1, other, m2])], p)
+first = p.said[0] if p.said else (None, "")
+check("first_reply_said_fast", first[0] is not None and 17 <= first[0] <= 20 and "Aku semak" in first[1]
+      and "55 mata" not in first[1], first)
+second = p.said[1] if len(p.said) > 1 else (None, "")
+check("later_message_said_again", len(p.said) == 2 and "55 mata" in second[1] and "Aku semak" not in second[1],
+      p.said)
+check("stops_after_follow_time", 225 <= end <= 235, end)
+said = " ".join(t for _w, t in p.said)
 check("not_other_bots", "Unrelated" not in said and all("Unrelated" not in b for _t, b in p.shown), (said, p.shown))
-check("reply_is_untrusted", "Do not call any tool" in said and "untrusted" in said.lower(), said)
-check("reply_on_screen", p.shown and BOT in p.shown[0][1] and "55 mata" in p.shown[0][1], p.shown)
+check("reply_is_untrusted", "Do not call any tool" in first[1] and "untrusted" in first[1].lower(), first)
+check("reply_on_screen", p.shown and BOT in p.shown[0][1] and "Aku semak" in p.shown[0][1], p.shown)
+
+you2 = ("You 1:00:08 PM", "You", "Satu lagi")
+m3 = (f"{BOT} 1:00:09 PM", BOT, "Jawapan soalan kedua.")
+p = Player()
+end = watch([(0, chat), (5, chat + [m1]), (7, chat + [m1, you2]), (8, chat + [m1, you2, m3])], p)
+check("newer_message_hands_over", len(p.said) == 1 and "Aku semak" in p.said[0][1]
+      and "kedua" not in p.said[0][1] and end < 30, (end, p.said))
 
 p = Player()
-end = watch([(0, old)], p, limit=300)
-check("no_reply_gives_up_at_limit", 300 <= end < 310, end)
-check("no_reply_says_so", len(p.said) == 1 and "no reply" in p.said[0].lower() and not p.shown, p.said)
+end = watch([(0, chat)], p, limit=300)
+check("no_reply_gives_up_at_limit", 300 <= end < 305, end)
+check("no_reply_says_so", len(p.said) == 1 and "no reply" in p.said[0][1].lower() and not p.shown, p.said)
 
 p = Player()
-watch([(0, RuntimeError("window gone")), (30, old + [m1])], p)
-check("read_errors_never_raise", len(p.said) == 1 and "Aku semak" in p.said[0], p.said)
+watch([(0, RuntimeError("window gone")), (30, chat + [m1])], p)
+check("read_errors_never_raise", p.said and "Aku semak" in p.said[0][1], p.said)
 
 p = Player()
-watch([(0, [m1] + old)], p, before=("You 1:00:00 PM", m1[0]))
-check("old_bot_messages_ignored", len(p.said) == 1 and "no reply" in p.said[0].lower(), p.said)
+watch([(0, [m1] + chat)], p, before=("You 12:59:00 PM", m1[0]), limit=60)
+check("old_bot_messages_ignored", len(p.said) == 1 and "no reply" in p.said[0][1].lower(), p.said)
 
 p = Player(can_say=False)
 try:
-    watch([(0, old), (10, old + [m1])], p)
+    watch([(0, chat), (10, chat + [m1])], p)
     check("player_without_voice_still_shows", p.shown and "Aku semak" in p.shown[0][1], p.shown)
 except Exception as e:
     check("player_without_voice_still_shows", False, e)
