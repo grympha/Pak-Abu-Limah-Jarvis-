@@ -45,7 +45,7 @@ PLUGIN = {
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "app": {"type": "STRING", "enum": ["claude", "chatgpt"]},
+            "app": {"type": "STRING", "enum": ["claude", "chatgpt", "grok"]},
             "action": {"type": "STRING", "enum": ["new", "open", "list"]},
             "chat": {"type": "STRING", "description": "open: words of the chat's title, e.g. 'fantasy premier league'"},
             "prompt": {"type": "STRING", "description": "The prompt to put in the app (optional for open)"},
@@ -140,6 +140,8 @@ def _app(name) -> str | None:
         return "claude"
     if "chatgpt" in n or "chat gpt" in n or "codex" in n or "openai" in n:
         return "chatgpt"
+    if "grok" in n:
+        return "grok"
     return None
 
 
@@ -189,11 +191,12 @@ def _to_chatgpt(prompt: str) -> str:
 
 
 # ── chats in the sidebar ─────────────────────────────────────────────────────
-_NAMES = {"claude": "Claude", "chatgpt": "ChatGPT"}
-_EXE = {"claude": "claude.exe", "chatgpt": CHATGPT_EXE}
+_NAMES = {"claude": "Claude", "chatgpt": "ChatGPT", "grok": "Grok Bot"}
+_EXE = {"claude": "claude.exe", "chatgpt": CHATGPT_EXE, "grok": "grok bot.exe"}
 _SIDEBAR_PX = 300                 # the chat list sits in the window's left 300 px
 _MORE = "More options for "
 _FILLER = {"chat", "chats", "the", "my", "in", "on", "app", "claude", "chatgpt", "session",
+           "grok", "bot", "bots", "agent", "tell", "ask",
            "conversation", "thread", "open", "go", "to", "a"}
 
 
@@ -213,6 +216,20 @@ def _claude_titles(raw) -> list:
 def _gpt_title(name: str) -> str:
     name = str(name or "").strip()
     return name[len("Pinned chat"):].strip() if name.startswith("Pinned chat") else name
+
+
+def _grok_title(item_name: str, buttons: list):
+    """A Grok Bot sidebar item is named '<bot><last message>'; its button carries
+    the bot's name alone. None when no button names the item."""
+    item = str(item_name or "")
+    names = [b.strip() for b in buttons if b and b.strip() and item.startswith(b.strip())]
+    return max(names, key=len) if names else None
+
+
+def _grok_main(button_name: str):
+    """The main bot's button reads 'Lola Chief Of Staff, Main Bot'."""
+    n = str(button_name or "").strip()
+    return n[: -len(", Main Bot")].strip() if n.endswith(", Main Bot") else None
 
 
 def _norm(text: str) -> list:
@@ -267,6 +284,20 @@ def _entries(app) -> list:
                 pending = None
         if pending:
             out.append((pending.element_info.name.strip(), pending))
+    elif app == "grok":
+        for e in w.descendants(control_type="Button"):
+            if e.element_info.rectangle.left - left > _SIDEBAR_PX:
+                continue
+            main = _grok_main(e.element_info.name)
+            if main:
+                out.append((main, e))
+        for e in w.descendants(control_type="ListItem"):
+            if e.element_info.rectangle.left - left > _SIDEBAR_PX:
+                continue
+            btns = [b for b in e.descendants(control_type="Button")]
+            title = _grok_title(e.element_info.name, [b.element_info.name for b in btns])
+            if title:
+                out.append((title, [b for b in btns if b.element_info.name.strip() == title][0]))
     else:
         for e in w.descendants(control_type="ListItem"):
             if e.element_info.rectangle.left - left > _SIDEBAR_PX:
@@ -357,6 +388,8 @@ def _do_open(app, query: str, prompt: str) -> str:
         _type_in(app, prompt, send=False)
         return f"Opened '{title}' in Claude and typed your prompt in. Press send in Claude when you're ready."
     _type_in(app, prompt, send=True)
+    if app == "grok":
+        return f"Sent your message to {title} in Grok Bot. The reply will be there."
     return f"Opened '{title}' in ChatGPT and sent your prompt. The answer will be there."
 
 
@@ -366,11 +399,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     action = str(p.get("action") or "new").strip().lower()
     prompt = str(p.get("prompt") or "").strip()
     if app is None:
-        return "I can type into the Claude or ChatGPT app. Which one?"
+        return "I can type into the Claude, ChatGPT or Grok Bot app. Which one?"
     if action not in ("new", "open", "list"):
         action = "new"
     if action == "new" and not prompt:
         return "What should I ask?"
+    if app == "grok" and action == "new":
+        return ("Which bot in Grok Bot should I tell? Say its name, for example Lola, Obot or "
+                "Deraman.")
     if len(prompt) > PROMPT_MAX:
         return f"That prompt is too long to type in ({len(prompt)} characters; the limit is {PROMPT_MAX})."
     try:
@@ -383,7 +419,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         else:
             out = _to_claude(prompt) if app == "claude" else _to_chatgpt(prompt)
     except Exception as e:
-        out = ("Not sent: " if (app == "chatgpt" and prompt) else "") + \
+        out = ("Not sent: " if (app != "claude" and prompt) else "") + \
               f"I couldn't reach the {_NAMES[app]} app ({e})."
     if player is not None:
         try:

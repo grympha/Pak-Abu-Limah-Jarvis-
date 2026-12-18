@@ -87,7 +87,7 @@ check("gpt_launched_when_closed", ("launch",) in log and ("keys", "enter") in lo
 # ── bad input, never raises ─────────────────────────────────────────────────
 reset()
 check("empty_prompt_asks", "what" in A.run({"app": "chatgpt", "prompt": "  "}).lower() and not log)
-check("unknown_app", "claude or chatgpt" in A.run({"app": "gemini", "prompt": "hi"}).lower())
+check("unknown_app", "chatgpt or grok bot" in A.run({"app": "gemini", "prompt": "hi"}).lower())
 check("too_long_refused", "too long" in A.run({"app": "chatgpt", "prompt": "x" * 9000}).lower() and not log)
 check("app_names_understood", A._app("ChatGPT app") == "chatgpt" and A._app("Codex") == "chatgpt"
       and A._app("claude app") == "claude")
