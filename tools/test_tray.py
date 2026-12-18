@@ -78,6 +78,21 @@ win.show(); pump()
 
 quits = []
 app.quit = lambda: quits.append(1)
+# ── Restart: a helper restarts it once this process has ended ──
+check("menu_has_restart", hasattr(tr, "act_restart") and tr.act_restart in tr.menu.actions()
+      and "Restart" in tr.act_restart.text())
+asked, notes = [], []
+T.relaunch_after_exit = lambda pid, argv, **k: (asked.append((pid, argv, k)), False)[1]
+tr.icon.showMessage = lambda *a, **k: notes.append(a)
+q0 = list(quits)
+tr.act_restart.trigger(); pump(10)
+check("restart_failure_stays_open", quits == q0 and notes and "restart" in str(notes[-1]).lower(), (quits, notes))
+check("restart_asks_helper", asked and asked[-1][0] == os.getpid(), asked)
+T.relaunch_after_exit = lambda pid, argv, **k: (asked.append((pid, argv, k)), True)[1]
+tr.act_restart.trigger(); pump(20)
+check("restart_quits_for_helper", len(quits) == len(q0) + 1, quits)
+tr._quitting = False
+quits.clear(); tr.icon.show(); win.show(); pump()
 tr.act_quit.trigger(); pump(20)
 check("quit_really_quits", quits == [1] and not win.isVisible(), (quits, win.isVisible()))
 

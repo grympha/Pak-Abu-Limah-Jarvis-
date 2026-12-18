@@ -3,7 +3,7 @@
 Minimising the window, or its close button (X / Alt+F4), hides it to the
 tray instead of quitting; the assistant keeps listening. Quit is in the
 tray menu (and "shut down" by voice still exits on its own path). Click the tray icon to bring the window back.
-Right-click: Show, Mute / Unmute, Quit.
+Right-click: Show, Mute / Unmute, Restart, Quit.
 
 Qt thread only (built by ui.JarvisUI right after the window). Without a
 system tray (some Linux desktops) minimise works as it always did.
@@ -16,6 +16,7 @@ from PyQt6.QtCore import QEvent, QObject, Qt, QTimer
 from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
+from core.relaunch import current_command, relaunch_after_exit
 from gui.theme import C
 
 _ICO = Path(__file__).resolve().parent.parent / "config" / "jarvis.ico"
@@ -54,11 +55,14 @@ class Tray(QObject):
         self.act_show.triggered.connect(self.restore)
         self.act_mute = QAction("Mute", self.menu)
         self.act_mute.triggered.connect(self._mute)
+        self.act_restart = QAction("Restart", self.menu)
+        self.act_restart.triggered.connect(self._restart)
         self.act_quit = QAction("Quit", self.menu)
         self.act_quit.triggered.connect(self._quit)
         for a in (self.act_show, self.act_mute):
             self.menu.addAction(a)
         self.menu.addSeparator()
+        self.menu.addAction(self.act_restart)
         self.menu.addAction(self.act_quit)
         self.menu.aboutToShow.connect(self._refresh)
         self.icon.setContextMenu(self.menu)
@@ -115,6 +119,17 @@ class Tray(QObject):
     def _mute(self) -> None:
         self.win._toggle_mute()
         self._refresh()
+
+    def _restart(self) -> None:
+        """Start a helper that waits for this copy to end and starts a new one, then quit."""
+        import os
+        cmd = current_command()
+        if not relaunch_after_exit(os.getpid(), cmd[1:], python=cmd[0]):
+            self.icon.showMessage(self._name(), "Couldn't restart - the restart helper didn't start. "
+                                  "Use Quit and open it again.",
+                                  QSystemTrayIcon.MessageIcon.Warning, 5000)
+            return
+        self._quit()
 
     def _quit(self) -> None:
         self._quitting = True
