@@ -131,5 +131,72 @@ if G.DEFAULT_MODEL.is_file():
 else:
     print("  SKIP  no_camera_said_once (hand model not downloaded)")
 
+# ── pointer mode: point, pinch, swipe (folder hologram) ─────────────────────
+def shifted(pts, dx=0.0, dy=0.0):
+    return [(x + dx, y + dy, z) for x, y, z in pts]
+
+def pinch_hand(dx=0.0, dy=0.0):
+    pts = hand(0, 1, 0, 0, 0)
+    pts[4] = pts[8]                       # thumb tip on the index tip
+    return shifted(pts, dx, dy)
+
+point = hand(0, 1, 0, 0, 0)
+
+def run_pointer(frames, P=None, fps=15):
+    P = P or G.Pointer()
+    out = []
+    for i, h in enumerate(frames):
+        out += P.feed(h, i / fps)
+    return P, out
+
+P, ev = run_pointer([point] * 10)
+xs0 = [e for e in ev if e[0] == "point"][-1]
+P, ev = run_pointer([shifted(point, 0.1)] * 10, P)
+xs1 = [e for e in ev if e[0] == "point"][-1]
+check("point_mirrored", xs1[1] < xs0[1] and 0 <= xs1[1] <= 1 and 0 <= xs1[2] <= 1, (xs0, xs1))
+check("point_no_hand", G.Pointer().feed(None, 0.0) == [])
+
+P, ev = run_pointer([point] * 3 + [pinch_hand()] * 10)
+check("pinch_once", [e for e in ev if e[0] == "pinch"] == [("pinch",)], ev)
+check("pinching_flag", P.pinching)
+P, ev = run_pointer([point] * 4 + [pinch_hand()] * 3, P)
+check("pinch_again_after_release", [e for e in ev if e[0] == "pinch"] == [("pinch",)], ev)
+
+def sweep(dx0, dx1, dy0, dy1, secs, fps=15):
+    n = max(2, int(secs * fps))
+    return [shifted(hand(1, 1, 1, 1, 1), dx0 + (dx1 - dx0) * i / (n - 1), dy0 + (dy1 - dy0) * i / (n - 1))
+            for i in range(n)]
+
+_, ev = run_pointer(sweep(0.15, -0.15, 0, 0, 0.3) + [None] * 3)
+check("swipe_right_mirrored", [e for e in ev if e[0] == "swipe"] == [("swipe", "right")], ev)
+_, ev = run_pointer(sweep(-0.15, 0.15, 0, 0, 0.3) + [None] * 3)
+check("swipe_left", [e for e in ev if e[0] == "swipe"] == [("swipe", "left")], ev)
+_, ev = run_pointer(sweep(0, 0, -0.12, 0.13, 0.3) + [None] * 3)
+check("swipe_down", [e for e in ev if e[0] == "swipe"] == [("swipe", "down")], ev)
+_, ev = run_pointer(sweep(0.15, -0.15, 0, 0, 1.0))
+check("slow_move_no_swipe", not [e for e in ev if e[0] == "swipe"], ev)
+_, ev = run_pointer(sweep(0.15, -0.15, 0, 0, 0.3) + sweep(-0.15, 0.15, 0, 0, 0.3))
+check("swipe_cooldown", len([e for e in ev if e[0] == "swipe"]) == 1, ev)
+
+T = G.Tracker()
+out = [T.feed(fist, i / 30, pinching=True) for i in range(45)]
+check("pinch_never_mutes", not any(out), [f for f in out if f])
+T = G.Tracker()
+out = [T.feed(fist, i / 30) for i in range(45)]
+check("fist_still_mutes", "mute" in out, out)
+
+got, acts = [], []
+w = G.Worker(on_gesture=acts.append, on_pointer=lambda *e: got.append(e), model_path=Path("no/such.task"))
+for i in range(5):
+    w._step([pinch_hand()], i / 15)
+check("pointer_off_silent", got == [], got)
+w.set_pointer_mode(True)
+for i in range(5, 10):
+    w._step([pinch_hand()], i / 15)
+check("pointer_on_events", ("pinch",) in got and any(e[0] == "point" for e in got), got)
+w.set_pointer_mode(False); got.clear()
+w._step([point], 1.0)
+check("pointer_off_again", got == [], got)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)

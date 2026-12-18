@@ -112,6 +112,9 @@ class MainWindow(QMainWindow):
     _apps_sig       = pyqtSignal(list)       # Deck: the open apps, looked up off the UI thread
     _video_open_sig  = pyqtSignal(str, str, bool, str)  # video, title, muted, audio
     _image_open_sig  = pyqtSignal(str, str)   # still picture on the HUD: path, title
+    _folder_sig      = pyqtSignal(str, str)   # PAK ABU folder hologram: command, argument
+    _folder_data_sig = pyqtSignal(str, object)  # listing / preview / error from a worker thread
+    _pointer_sig     = pyqtSignal(object)     # ("point", x, y) | ("pinch",) | ("swipe", dir)
     _wake_btns_sig   = pyqtSignal()          # wake state resolved off-thread
     _video_close_sig = pyqtSignal()
     _video_mute_sig  = pyqtSignal(bool)
@@ -430,6 +433,7 @@ class MainWindow(QMainWindow):
         self._gesture_sig.connect(self._on_gesture)
         self._gesture_note_sig.connect(lambda t: self._log.append_log(f"SYS: {t}"))
         self._gestures = None
+        self._build_folder_holo()
         try:
             from memory.config_manager import get_gestures_enabled
             if get_gestures_enabled():
@@ -500,6 +504,7 @@ class MainWindow(QMainWindow):
     # --- Live camera stream in HUD area ------------------------------------
     def _on_cam_stream(self, start: bool) -> None:
         if start:
+            self._folder_close()
             self._hud_cam_stack.setCurrentIndex(1)
         else:
             self._hud_cam_stack.setCurrentIndex(0)
@@ -573,6 +578,7 @@ class MainWindow(QMainWindow):
     # background thread never touches a widget.
     def _on_video_open(self, source: str, title: str, muted: bool,
                        audio_source: str = "") -> None:
+        self._folder_close()                    # something else wants the centre
         if not HAVE_VIDEO or not self._video_player:
             self._log.append_log("SYS: Video playback is not available in this Qt "
                            "install.")
@@ -620,6 +626,7 @@ class MainWindow(QMainWindow):
         stop command and the camera interlock all work on a picture already,
         because they were never about video.
         """
+        self._folder_close()                    # something else wants the centre
         pixmap = QPixmap(path)
         if pixmap.isNull():
             self._log.append_log(
@@ -2052,6 +2059,7 @@ class MainWindow(QMainWindow):
 
     def _show_code_job(self, job: dict):
         """Slot — Qt main thread. Draws the coding agent's progress."""
+        self._folder_close()
         import time as _time
         if not job:
             return
@@ -2144,6 +2152,7 @@ class MainWindow(QMainWindow):
 
     def _show_review(self, title: str, summary: str, findings, unclear):
         """Slot — Qt main thread. Lays a document review into the content panel."""
+        self._folder_close()
         e = self._esc
         parts = [f'<div style="color:{C.TEXT}; font-family:{DISPLAY_CSS}; font-size:13px;">']
 
@@ -3512,6 +3521,210 @@ class MainWindow(QMainWindow):
 
     # ────────────────────────────────────────────────────────────────────────────
 
+    # ── PAK ABU: folder hologram ────────────────────────────────────────────
+    # A folder floats over the centre as 3D tiles; everything else dims. Browse,
+    # preview and open only - the rules live in core/folder_view.py.
+    _FOLDER_DIM = 0.25
+
+    def _build_folder_holo(self) -> None:
+        from gui.folder_holo import FolderHolo
+        self._folder_is_open = False
+        self._folder_req = 0
+        self._folder_path = ""
+        self._folder_dimmed: list = []
+        self._folder_holo = FolderHolo(self._hud_cam_stack)
+        self._folder_holo.follow_parent()
+        self._folder_holo.hide()
+        self._folder_holo.want_folder.connect(self._folder_want)
+        self._folder_holo.want_preview.connect(self._folder_preview)
+        self._folder_holo.want_open.connect(self._folder_open_app)
+        self._folder_sig.connect(self._on_folder)
+        self._folder_data_sig.connect(self._on_folder_data)
+        self._pointer_sig.connect(self._on_pointer)
+
+    def folder_open(self) -> bool:
+        """Safe from any thread: a plain flag."""
+        return bool(getattr(self, "_folder_is_open", False))
+
+    def _on_folder(self, cmd: str, arg: str = "") -> None:
+        h = self._folder_holo
+        if cmd == "open":
+            self._folder_list(arg, first=True)
+        elif not self.folder_open():
+            return
+        elif cmd == "close":
+            self._folder_close()
+        elif cmd == "next":
+            h.swipe("left")
+        elif cmd == "previous":
+            h.swipe("right")
+        elif cmd == "back":
+            h.swipe("down")
+        elif cmd == "pick":
+            try:
+                h.pick(int(str(arg).strip()))
+            except ValueError:
+                h.set_note("Say a tile number.")
+        elif cmd == "open_app":
+            if h.view() == "preview" and h._pv_path:
+                self._folder_open_app(h._pv_path)
+            else:
+                h.set_note("Pick a file first.")
+
+    def _folder_list(self, path: str, first: bool = False) -> None:
+        from core import folder_view
+        target = folder_view.resolve(path) if path else None
+        if target is None and path and folder_view.allowed(path) and Path(path).is_dir():
+            target = Path(path).resolve()
+        if target is None:
+            msg = ("I can only show your own folders." if path and not folder_view.allowed(path)
+                   else "I can't find that folder.")
+            self._log.append_log(f"SYS: {msg}")
+            if self.folder_open():
+                self._folder_holo.set_note(msg)
+            return
+        self._folder_req += 1
+        req = self._folder_req
+
+        def work():
+            try:
+                entries = folder_view.list_folder(target)
+                self._folder_data_sig.emit("listing", (req, str(target), entries, str(target)))
+            except PermissionError:
+                self._folder_data_sig.emit("error", (req, "I can't read that folder."))
+            except Exception as e:
+                self._folder_data_sig.emit("error", (req, f"I can't read that folder ({e})."))
+        if first and not self.folder_open():
+            self._folder_show()
+        threading.Thread(target=work, daemon=True, name="folder-list").start()
+
+    def _folder_show(self) -> None:
+        self._folder_is_open = True
+        h = self._folder_holo
+        h.set_listing("", [], "Opening…")
+        h.setGeometry(self._hud_cam_stack.rect())
+        h.show()
+        h.raise_()
+        ov = getattr(self, "_confirm_overlay", None)
+        if ov is not None:
+            ov.raise_()
+        self._folder_dim(True)
+        if self._gestures is not None:
+            self._gestures.set_pointer_mode(True)
+        else:
+            note = "Hand gestures are off — voice works, or turn them on with the GESTURES button."
+            h.set_note(note)
+            self._log.append_log(f"SYS: {note}")
+
+    def _folder_close(self) -> None:
+        if not getattr(self, "_folder_is_open", False):
+            return
+        self._folder_is_open = False
+        self._folder_req += 1                   # late listings are dropped
+        self._folder_holo.hide()                # also stops its video and timer
+        if self._gestures is not None:
+            self._gestures.set_pointer_mode(False)
+        self._folder_dim(False)
+
+    def _folder_dim(self, on: bool) -> None:
+        from PyQt6.QtWidgets import QGraphicsOpacityEffect
+        if on:
+            panels = [self._content_panel]
+            for name in ("_left_panel", "_right_panel", "_header", "_dock"):
+                w = getattr(self, name, None)
+                if w is not None and w.isVisible():
+                    panels.append(w)
+            for w in panels:
+                if w.graphicsEffect() is not None:
+                    continue                    # never replace (and so delete) another effect
+                eff = QGraphicsOpacityEffect(w)
+                eff.setOpacity(1.0)
+                w.setGraphicsEffect(eff)
+                self._folder_dimmed.append(w)
+                self._folder_fade(eff, self._FOLDER_DIM)
+        else:
+            for w in self._folder_dimmed:
+                eff = w.graphicsEffect()
+                if eff is None:
+                    continue
+
+                def done(w=w, eff=eff):
+                    if w.graphicsEffect() is eff and not self.folder_open():
+                        w.setGraphicsEffect(None)
+                self._folder_fade(eff, 1.0, done)
+            self._folder_dimmed = []
+
+    def _folder_fade(self, eff, to: float, done=None) -> None:
+        anim = QPropertyAnimation(eff, b"opacity", eff)
+        anim.setDuration(400)
+        anim.setStartValue(eff.opacity())
+        anim.setEndValue(float(to))
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        if done:
+            anim.finished.connect(done)
+        anim.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+
+    def _on_folder_data(self, kind: str, data) -> None:
+        if not self.folder_open():
+            return
+        h = self._folder_holo
+        if kind == "listing":
+            req, path, entries, crumb = data
+            if req != self._folder_req:
+                return                          # an older folder
+            self._folder_path = path
+            h.set_listing(path, entries, crumb)
+        elif kind == "preview":
+            path, pv = data
+            if h._pv_path and h._pv_path != path:
+                return                          # an older file
+            h.set_preview(path, pv)
+        elif kind == "error":
+            req, text = data
+            h.set_note(text)
+            self._log.append_log(f"SYS: {text}")
+
+    def _folder_want(self, path: str) -> None:
+        from core import folder_view
+        if path == "..":
+            up = folder_view.parent(self._folder_path) if self._folder_path else None
+            if up is None:
+                self._folder_holo.set_note("This is the top of your folders.")
+                return
+            path = str(up)
+        self._folder_list(path)
+
+    def _folder_preview(self, path: str, page: int) -> None:
+        from core import folder_preview, folder_view
+        if not folder_view.allowed(path):
+            return
+        h = self._folder_holo
+        if h.view() != "preview":
+            h._pv_path = ""                     # a new file: accept its preview
+
+        def work():
+            self._folder_data_sig.emit("preview", (path, folder_preview.make(path, page, 900)))
+        threading.Thread(target=work, daemon=True, name="folder-preview").start()
+
+    def _folder_open_app(self, path: str) -> None:
+        from core import folder_view
+
+        def work():
+            msg = folder_view.open_in_app(path)
+            self._folder_data_sig.emit("error", (self._folder_req, msg))
+        threading.Thread(target=work, daemon=True, name="folder-open").start()
+
+    def _on_pointer(self, ev) -> None:
+        if not self.folder_open() or not ev:
+            return
+        h = self._folder_holo
+        if ev[0] == "point" and len(ev) >= 3:
+            h.pointer(float(ev[1]), float(ev[2]))
+        elif ev[0] == "pinch":
+            h.pinch()
+        elif ev[0] == "swipe" and len(ev) >= 2:
+            h.swipe(str(ev[1]))
+
     # ── PAK ABU: hand gestures ──────────────────────────────────────────────
     def _set_gestures(self, on: bool, save: bool = True) -> None:
         from core import gestures
@@ -3523,8 +3736,11 @@ class MainWindow(QMainWindow):
                 pref = None
             self._gestures = gestures.Worker(on_gesture=self._gesture_sig.emit,
                                              on_status=self._gesture_note_sig.emit,
-                                             preferred=pref)
+                                             preferred=pref,
+                                             on_pointer=lambda *e: self._pointer_sig.emit(tuple(e)))
             self._gestures.start()
+            if self.folder_open():
+                self._gestures.set_pointer_mode(True)
         elif not on and self._gestures is not None:
             self._gestures.stop()
             self._gestures = None
@@ -3552,6 +3768,10 @@ class MainWindow(QMainWindow):
         elif action == "mute":
             self._toggle_mute()
         elif action == "clear":
+            if self.folder_open():
+                self._folder_close()
+                self._log.append_log("SYS: ✌ Folder closed (gesture)")
+                return
             if self._content_panel.isVisible():
                 self._content_panel.hide()
             elif getattr(self, "_video_on", False):

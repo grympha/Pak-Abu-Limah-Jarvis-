@@ -4,6 +4,13 @@
     ✊ fist, held        -> "mute"   (mute / unmute the microphone)
     ✌ peace, held       -> "clear"  (close the panel in the middle)
 
+While the folder hologram is open the window turns on POINTER MODE, and then
+also (core: Pointer):
+    ☝ point             -> the ring follows the index fingertip
+    🤏 pinch             -> pick (once per pinch)
+    ⇆ ⇣ quick swipe      -> left / right / down (once, with a gap after)
+Out of pointer mode none of these fire.
+
 Nothing else, and never CONFIRM: an accidental wave must not approve a risky
 action (core/confirm.py takes only a press). A pose fires once it has been
 held for a moment, once per hold, with a cooldown between gestures, so a hand
@@ -36,6 +43,14 @@ HOLD = {"palm": 0.7, "fist": 0.9, "peace": 0.8}   # seconds held before it count
 GAP = 0.25        # tracking may drop out this long without breaking a hold
 RELEASE = 0.4     # the pose must be gone this long before it can fire again
 COOLDOWN = 2.0    # seconds between any two gestures
+
+# pointer mode (folder hologram)
+PINCH_ON = 0.28     # thumb tip to index tip, in palm lengths: closer = pinching
+PINCH_OFF = 0.42    # ...and farther than this = let go (hysteresis)
+SWIPE_DIST = 0.22   # the wrist moves this much of the frame...
+SWIPE_TIME = 0.45   # ...within this many seconds
+SWIPE_GAP = 0.8     # seconds before another swipe can count
+SMOOTH = 0.35       # pointer smoothing: share of each new position taken
 
 _TIPS = (8, 12, 16, 20)
 _PIPS = (6, 10, 14, 18)
@@ -96,8 +111,10 @@ class Tracker:
         self.latched: str | None = None
         self.last_fire = -1e9
 
-    def feed(self, landmarks, t: float) -> str | None:
+    def feed(self, landmarks, t: float, pinching: bool = False) -> str | None:
         p = pose(landmarks)
+        if pinching and p == "fist":         # a held pinch curls the hand: it is not "mute"
+            p = None
         if p is None:
             if self.cur is not None and t - self.last_seen <= GAP:
                 return None                       # a blink of lost tracking
@@ -116,6 +133,67 @@ class Tracker:
             self.latched, self.last_fire = p, t
             return ACTIONS[p]
         return None
+
+
+class Pointer:
+    """Pointer mode: frames -> ("point", x, y), ("pinch",), ("swipe", dir).
+
+    x, y are 0..1 with x MIRRORED, so moving the hand to the user's right
+    moves the ring right. A pinch is reported once until the fingers part;
+    a swipe once, then not again for SWIPE_GAP seconds."""
+
+    def __init__(self):
+        self.pos: tuple | None = None
+        self.pinching = False
+        self._hist: list = []
+        self._last_swipe = -1e9
+
+    def feed(self, landmarks, t: float) -> list:
+        if not landmarks or len(landmarks) < 21:
+            self._hist.clear()
+            return []
+        try:
+            pts = [_xy(p) for p in landmarks[:21]]
+        except Exception:
+            return []
+        palm = _d(pts[0], pts[9])
+        if palm < 1e-4:
+            return []
+        out = []
+        gap = _d(pts[4], pts[8]) / palm
+        pinched = False
+        if not self.pinching and gap < PINCH_ON:
+            self.pinching = pinched = True
+        elif self.pinching and gap > PINCH_OFF:
+            self.pinching = False
+        tip = pts[8] if not self.pinching else ((pts[4][0] + pts[8][0]) / 2, (pts[4][1] + pts[8][1]) / 2)
+        nx, ny = min(1.0, max(0.0, 1.0 - tip[0])), min(1.0, max(0.0, tip[1]))
+        if self.pos is None:
+            self.pos = (nx, ny)
+        else:
+            self.pos = (self.pos[0] + SMOOTH * (nx - self.pos[0]), self.pos[1] + SMOOTH * (ny - self.pos[1]))
+        out.append(("point", self.pos[0], self.pos[1]))
+        if pinched:
+            out.append(("pinch",))
+            self._hist.clear()
+            return out
+        if self.pinching:
+            return out
+        wx, wy = 1.0 - pts[0][0], pts[0][1]
+        self._hist.append((t, wx, wy))
+        self._hist = [h for h in self._hist if t - h[0] <= SWIPE_TIME]
+        if t - self._last_swipe >= SWIPE_GAP and len(self._hist) >= 2:
+            dx, dy = wx - self._hist[0][1], wy - self._hist[0][2]
+            way = None
+            if abs(dx) >= SWIPE_DIST and abs(dx) > abs(dy):
+                way = "right" if dx > 0 else "left"
+            elif dy >= SWIPE_DIST and dy > abs(dx):
+                way = "down"
+            if way:
+                out.append(("swipe", way))
+                self._last_swipe = t
+                self._hist.clear()
+        return out
 
 
 # ── the newest frame, shared ─────────────────────────────────────────────────
@@ -148,10 +226,14 @@ class Worker(threading.Thread):
     RETRY = 10.0      # seconds between looks for a camera when none is free
 
     def __init__(self, on_gesture, on_status=None, model_path: Path | None = None,
-                 preferred: int | None = None):
+                 preferred: int | None = None, on_pointer=None):
         super().__init__(name="gestures", daemon=True)
         self.on_gesture = on_gesture
         self.on_status = on_status or (lambda _t: None)
+        self.on_pointer = on_pointer
+        self._pointer_on = threading.Event()
+        self._tracker = Tracker()
+        self._pointer = Pointer()
         self.model_path = Path(model_path or DEFAULT_MODEL)
         self.preferred = preferred
         self._halt = threading.Event()
@@ -162,6 +244,32 @@ class Worker(threading.Thread):
 
     def pause(self, on: bool) -> None:
         (self._paused.set if on else self._paused.clear)()
+
+    def set_pointer_mode(self, on: bool) -> None:
+        """Point, pinch and swipes on (folder hologram open) or off."""
+        if on:
+            self._pointer = Pointer()
+            self._pointer_on.set()
+        else:
+            self._pointer_on.clear()
+
+    def _step(self, hands, t: float) -> None:
+        """One frame's hands -> held-pose actions, and pointer events in pointer mode."""
+        h = hands[0] if hands else None
+        pinching = False
+        if self._pointer_on.is_set() and self.on_pointer is not None:
+            for ev in self._pointer.feed(h, t):
+                try:
+                    self.on_pointer(*ev)
+                except Exception as e:
+                    print(f"[Gestures] pointer {ev[0]} failed: {e}")
+            pinching = self._pointer.pinching
+        action = self._tracker.feed(h, t, pinching=pinching)
+        if action:
+            try:
+                self.on_gesture(action)
+            except Exception as e:
+                print(f"[Gestures] action {action} failed: {e}")
 
     def _say(self, text: str) -> None:
         try:
@@ -194,7 +302,6 @@ class Worker(threading.Thread):
             self._say(f"Hand gestures could not load the hand model: {e}")
             return
 
-        tracker = Tracker()
         cam = None
         t0 = time.monotonic()
         last_ts = -1
@@ -245,12 +352,7 @@ class Worker(threading.Thread):
                 res = landmarker.detect_for_video(
                     mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
                 hands = getattr(res, "hand_landmarks", None) or []
-                action = tracker.feed(hands[0] if hands else None, tick - t0)
-                if action:
-                    try:
-                        self.on_gesture(action)
-                    except Exception as e:
-                        print(f"[Gestures] action {action} failed: {e}")
+                self._step(hands, tick - t0)
                 spare = step - (time.monotonic() - tick)
                 if spare > 0:
                     self._halt.wait(spare)

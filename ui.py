@@ -273,6 +273,21 @@ class JarvisUI:
         """Thread-safe: display content in the panel below the HUD."""
         self._win._content_sig.emit(title[:48], text[:4000])
 
+    # ── PAK ABU: folder hologram (thread-safe: each only emits) ──
+    def show_folder(self, path: str) -> None:
+        """Open a folder of the user's as the 3D hologram over the centre."""
+        self._win._folder_sig.emit("open", str(path))
+
+    def folder_command(self, cmd: str, arg: str = "") -> None:
+        """next | previous | pick (n) | back | open_app | close"""
+        self._win._folder_sig.emit(str(cmd), str(arg))
+
+    def hide_folder(self) -> None:
+        self._win._folder_sig.emit("close", "")
+
+    def folder_is_open(self) -> bool:
+        return self._win.folder_open()
+
     def show_code_job(self, job: dict) -> None:
         """Thread-safe: draw the coding agent's live progress in the panel."""
         self._win._codejob_sig.emit(dict(job))

@@ -1,0 +1,76 @@
+"""Folder hologram previews: PDF pages, pictures, text, Office text, file cards
+(core/folder_preview.py). Makes its own files in a temp folder.
+
+    python tools/test_folder_preview.py
+"""
+import os, sys, tempfile
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT)); os.chdir(ROOT)
+try: sys.stdout.reconfigure(encoding="utf-8")
+except Exception: pass
+
+fails = 0
+def check(name, ok, info=""):
+    global fails
+    print(("  PASS  " if ok else "  FAIL  ") + name + ("" if ok else f"   {info!r}"[:300]))
+    if not ok: fails += 1
+
+tmp = Path(tempfile.mkdtemp())
+
+import pypdfium2 as pdfium
+doc = pdfium.PdfDocument.new()
+for _ in range(3):
+    doc.new_page(595, 842)
+pdf = tmp / "report.pdf"
+doc.save(str(pdf)); doc.close()
+
+from PIL import Image
+png = tmp / "pic.png"
+Image.new("RGB", (40, 30), (200, 80, 40)).save(png)
+txt = tmp / "notes.txt"; txt.write_text("barang dapur\ntelur\nsusu", encoding="utf-8")
+
+from docx import Document
+d = Document(); d.add_paragraph("Nota mesyuarat pagi"); d.save(tmp / "nota.docx")
+from pptx import Presentation
+pr = Presentation()
+for t in ("Slaid satu", "Slaid dua"):
+    s = pr.slides.add_slide(pr.slide_layouts[5]); s.shapes.title.text = t
+pr.save(tmp / "deck.pptx")
+from openpyxl import Workbook
+wb = Workbook(); wb.active["A1"] = "Bajet"; wb.active["B1"] = 1234; wb.save(tmp / "bajet.xlsx")
+(tmp / "junk.zip").write_bytes(os.urandom(200))
+(tmp / "broken.pdf").write_bytes(os.urandom(300))
+
+from core import folder_preview as FP
+
+p = FP.make(pdf, 1)
+check("pdf_kind", p.kind == "pdf", p.kind)
+check("pdf_pages", p.pages == 3 and p.page == 1, (p.page, p.pages))
+check("pdf_png", isinstance(p.png, bytes) and p.png.startswith(b"\x89PNG"))
+check("pdf_info", "3 pages" in p.info, p.info)
+check("pdf_page_clamped", FP.make(pdf, 9).page == 2)
+im = FP.make(png)
+check("image_kind", im.kind == "image" and "40×30" in im.info, im)
+t = FP.make(txt)
+check("text_kind", t.kind == "text" and "telur" in (t.text or ""), t)
+check("docx_text", FP.make(tmp / "nota.docx").kind == "text" and "Nota mesyuarat" in FP.make(tmp / "nota.docx").text)
+pp = FP.make(tmp / "deck.pptx")
+check("pptx_text", pp.kind == "text" and "Slide 2" in pp.text and "Slaid dua" in pp.text, pp.text)
+xl = FP.make(tmp / "bajet.xlsx")
+check("xlsx_text", xl.kind == "text" and "Bajet" in xl.text and "1234" in xl.text, xl.text)
+check("zip_card", FP.make(tmp / "junk.zip").kind == "card")
+b = FP.make(tmp / "broken.pdf")
+check("broken_pdf_card", b.kind == "card" and "can't preview" in b.info.lower(), b)
+try:
+    m = FP.make(tmp / "missing.pdf")
+    check("missing_card", m.kind == "card", m)
+except Exception as e:
+    check("missing_card", False, e)
+(tmp / "clip.mp4").write_bytes(b"\x00" * 64)
+v = FP.make(tmp / "clip.mp4")
+check("video_kind", v.kind == "video" and v.png is None, v)
+check("title_is_name", p.title == "report.pdf", p.title)
+
+print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
+sys.stdout.flush(); os._exit(1 if fails else 0)
