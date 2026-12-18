@@ -30,18 +30,24 @@ The reply is read in the app; this plugin cannot read it back.
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from urllib.parse import quote
 
-PLUGIN = {
-    "name": "app_prompt",
-    "description": (
-        "The user's Claude or ChatGPT DESKTOP APP. action 'new' (default): type a prompt into a new "
+_BASE_DESCRIPTION = (
+        "The user's Claude, ChatGPT or Grok Bot DESKTOP APP. Grok Bot (app='grok') holds the user's "
+        "own AI bots: to tell one of them something use action='open', chat=<bot name>, "
+        "prompt=<the message>; it is sent after the on-screen CONFIRM. "
+        "action 'new' (default): type a prompt into a new "
         "chat. 'open': open the chat the user names (chat = words of its title), and type 'prompt' "
         "into it if given. 'list': the chats in the app's sidebar. Use when the user says to send / "
         "type / ask something IN the Claude app or ChatGPT app, or to go to one of its chats. Claude: the "
         "prompt is typed in and the user presses send. ChatGPT: it is sent after the user's "
         "on-screen CONFIRM. The answer appears in that app, not here. To get an answer back "
-        "spoken by Pak Abu, use ask_ai instead. Write 'prompt' as the user asked, in their words."),
+        "spoken by Pak Abu, use ask_ai instead. Write 'prompt' as the user asked, in their words.")
+
+PLUGIN = {
+    "name": "app_prompt",
+    "description": _BASE_DESCRIPTION,
     "parameters": {
         "type": "OBJECT",
         "properties": {
@@ -55,6 +61,7 @@ PLUGIN = {
 }
 
 PROMPT_MAX = 4000
+BOTS_FILE = Path(__file__).resolve().parents[1] / "memory" / "app_bots.json"
 CHATGPT_APP_ID = r"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"
 CHATGPT_EXE = "chatgpt.exe"
 
@@ -232,6 +239,22 @@ def _grok_main(button_name: str):
     return n[: -len(", Main Bot")].strip() if n.endswith(", Main Bot") else None
 
 
+def _bot_in_text(text: str, titles: list):
+    """The one bot whose first name is a word of `text` ("Deraman, check my
+    team" -> "Deraman - FPL Manager"); None when no bot or two are named."""
+    words = set(_norm(text))
+    hits = [t for t in dict.fromkeys(titles) if _norm(t) and _norm(t)[0] in words]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _grok_target(prompt: str):
+    """The Grok Bot bot named in the prompt itself, or None. Never raises."""
+    try:
+        return _bot_in_text(prompt, _chats("grok"))
+    except Exception:
+        return None
+
+
 def _norm(text: str) -> list:
     import re
     return re.findall(r"[^\W_]+", str(text or "").lower())
@@ -313,7 +336,45 @@ def _entries(app) -> list:
 
 
 def _chats(app) -> list:
-    return [t for t, _e in _entries(app)]
+    titles = [t for t, _e in _entries(app)]
+    if app == "grok" and titles:
+        _save_bots(titles)
+    return titles
+
+
+# ── the user's Grok Bot names, remembered for the description ────────────────
+def _saved_bots() -> list:
+    try:
+        import json
+        data = json.loads(BOTS_FILE.read_text(encoding="utf-8"))
+        return [str(b) for b in data.get("grok") or [] if str(b).strip()]
+    except Exception:
+        return []
+
+
+def _save_bots(titles: list) -> None:
+    """Remember the bot names (private file, kept out of git). Never raises."""
+    try:
+        import json
+        names = list(dict.fromkeys(titles))
+        if names == _saved_bots():
+            return
+        BOTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        BOTS_FILE.write_text(json.dumps({"grok": names}, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception as e:
+        print(f"[app_prompt] could not save Grok Bot names: {e}")
+
+
+def _describe() -> str:
+    """The tool description, with the user's Grok Bot bots named so the model
+    sends "message Lola" to Grok Bot instead of WhatsApp."""
+    bots = _saved_bots()
+    if not bots:
+        return _BASE_DESCRIPTION
+    return (_BASE_DESCRIPTION + " The user's Grok Bot bots are: " + "; ".join(bots[:30]) + ". These "
+            "names (and their first names, e.g. 'Lola', 'Deraman') are bots in the Grok Bot app, NOT "
+            "WhatsApp or Telegram contacts: to message one, use this tool with app='grok', "
+            "action='open', chat=<the bot's name>, prompt=<the message>.")
 
 
 def _open_chat(app, title: str) -> None:
@@ -405,8 +466,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if action == "new" and not prompt:
         return "What should I ask?"
     if app == "grok" and action == "new":
-        return ("Which bot in Grok Bot should I tell? Say its name, for example Lola, Obot or "
-                "Deraman.")
+        # Grok Bot has no "new chat": use the bot the sentence names, else ask.
+        target = _grok_target(prompt)
+        if target is None:
+            return ("Which bot in Grok Bot should I tell? Say its name, for example Lola, Obot or "
+                    "Deraman.")
+        p = dict(p, action="open", chat=target)
+        action = "open"
     if len(prompt) > PROMPT_MAX:
         return f"That prompt is too long to type in ({len(prompt)} characters; the limit is {PROMPT_MAX})."
     try:
@@ -427,3 +493,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         except Exception:
             pass
     return out
+
+
+# The description is read once, when the plugin loads: name the saved bots.
+PLUGIN["description"] = _describe()

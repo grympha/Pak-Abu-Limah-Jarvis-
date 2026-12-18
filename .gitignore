@@ -67,3 +67,6 @@ cloud_state/
 
 # Pak Abu: the user's own notes (plugins/pustaka.py), private
 pustaka/
+
+# Pak Abu: the user's Grok Bot bot names (plugins/app_prompt.py), private
+memory/app_bots.json

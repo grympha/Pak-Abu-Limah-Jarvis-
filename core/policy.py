@@ -124,7 +124,10 @@ def _classify(tool: str, p: dict) -> Optional[Gate]:
                 return _gate(f"Send to {chat[:50]} in Grok Bot", f"“{prompt}”")
             return _gate(f"Send prompt to ChatGPT chat “{chat[:50]}”", f"“{prompt}”")
         if app == "grok":
-            return _gate("Send to a Grok Bot bot", f"“{prompt}”")
+            # no bot given: the one the sentence names, else none (the plugin asks)
+            from plugins.app_prompt import _grok_target
+            target = _grok_target(prompt)
+            return _gate(f"Send to {target} in Grok Bot", f"“{prompt}”") if target else None
         return _gate("Send prompt to the ChatGPT app", f"“{prompt}”")
 
     if tool == "file_controller":

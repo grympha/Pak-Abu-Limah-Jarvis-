@@ -54,6 +54,16 @@ check("grok_says_sent", "obot" in out.lower() and "sent" in out.lower(), out)
 
 out = run(app="grok", prompt="hello")                       # no bot named
 check("grok_new_asks_which_bot", log == [] and "which bot" in out.lower(), out)
+
+# the bot is named inside the sentence, not passed as 'chat'
+check("bot_in_text", A._bot_in_text("Deraman, tolong check team FPL aku", bots) == "Deraman - FPL Manager")
+check("bot_in_text_two_named_none", A._bot_in_text("ask obot and deraman", bots) is None)
+check("bot_in_text_none", A._bot_in_text("check my team", bots) is None)
+out = run(app="grok", prompt="Deraman, tolong check team FPL aku")
+check("grok_named_in_sentence_sends", log == [("open", "grok", "Deraman - FPL Manager"),
+      ("type", "grok", "Deraman, tolong check team FPL aku", True)], log)
+out = run(app="grok", prompt="tell obot and deraman to stop")
+check("grok_two_named_asks", log == [] and "which bot" in out.lower(), out)
 out = run(app="grok", action="open", chat="validator", prompt="stop")
 check("grok_ambiguous_sends_nothing", log == [] and "Sarip" in out and "Megat" in out, out)
 out = run(app="grok", action="list")
@@ -64,7 +74,9 @@ g = G("app_prompt", {"app": "grok", "action": "open", "chat": "obot", "prompt": 
 check("grok_send_held", g is not None and "obot" in g.title.lower() and "Make the PDF" in g.detail, g)
 check("grok_open_only_not_held", G("app_prompt", {"app": "grok", "action": "open", "chat": "obot"}) is None)
 check("grok_list_not_held", G("app_prompt", {"app": "grok", "action": "list"}) is None)
-check("grok_new_held_anyway", G("app_prompt", {"app": "grok", "prompt": "x"}) is not None)
+check("grok_new_unnamed_not_held", G("app_prompt", {"app": "grok", "prompt": "x"}) is None)
+g = G("app_prompt", {"app": "grok", "prompt": "tanya deraman untuk check FPL team aku"})
+check("grok_new_named_held_with_bot", g is not None and "Deraman - FPL Manager" in g.title, g)
 
 src = (ROOT / "plugins" / "app_prompt.py").read_text(encoding="utf-8")
 check("never_clicks_new_bot_or_share", all(w not in src for w in ("'New Bot'", '"New Bot"', "'Share'", '"Share"')))
