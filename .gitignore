@@ -64,3 +64,6 @@ screenshots/
 skills/
 models/hand_landmarker.task
 cloud_state/
+
+# Pak Abu: the user's own notes (plugins/pustaka.py), private
+pustaka/
