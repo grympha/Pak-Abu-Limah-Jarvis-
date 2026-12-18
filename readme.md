@@ -5,12 +5,15 @@
 > All credit for the original assistant goes to FatihMakes. Not for commercial use.
 >
 > **Changes in this copy:**
-> - *Rumah Kayu* window: wooden-house layout, Keris / Pendekar emblem, day/night colours, English / Bahasa Melayu switch
+> - **KL city window** (the default look): a night Kuala Lumpur skyline with the Twin Towers, traffic and billboards, glass panels in teal and gold, a greeting, a "today" card, chat and quick-ask chips, English / Bahasa Melayu switch. The older *Rumah Kayu* wooden-house layout is still under LOOK
+> - **Folder hologram:** *"buka folder Downloads"* shows one of your own folders as floating 3D tiles while the rest of the window dims; point, pinch and swipe (or say *pick 3*, *next*, *back*, *close*) to preview PDFs, pictures, text and Office files, and open them in their app. Browse, preview and open only
+> - **Pustaka:** a library of Markdown notes Pak Abu looks things up in, shipped with default notes on Malaysian history, states, food, places, sport and leaders (`pustaka/`)
 > - Two personas: **Pak Abu** and **Limah** (name, voice and manner)
 > - Malaysia plugin: JAKIM prayer times, public holidays, Malaysian time and news sources
 > - A CONFIRM gate before risky actions
 > - Asks ChatGPT / Claude through their official apps (`ask_ai`); market questions carry live MT5 data (read-only)
-> - Read-only MT5 analyst, saved trading strategies, hand gestures (open palm, fist, peace)
+> - Types a prompt into the ChatGPT, Claude or Grok Bot desktop app (`app_prompt`): ChatGPT and Grok Bot send only after CONFIRM, Claude is left for you to send; a Grok bot's reply is read back to you
+> - Read-only MT5 analyst, saved trading strategies, hand gestures (open palm, fist, peace; point, pinch and swipe in the folder hologram)
 > - 3D animated centre emblem; phone remote restyled, with two-way voice and auto-reconnect
 >
 > Everything below the next line is the original MARK LVIII documentation.

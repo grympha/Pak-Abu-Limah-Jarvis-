@@ -157,7 +157,8 @@ check("plugin_name", P.PLUGIN["name"] == "pustaka")
 check("plugin_says_when", "pustaka" in P.PLUGIN["description"].lower() and "notes" in P.PLUGIN["description"].lower())
 
 gi = (ROOT / ".gitignore").read_text(encoding="utf-8")
-check("folder_kept_out_of_git", "\npustaka/" in gi, "")
+check("default_notes_ship", "\npustaka/" not in gi, "pustaka/ is still ignored")
+check("default_notes_present", len(list((ROOT / "pustaka").glob("*.md"))) >= 8)
 
 import shutil; shutil.rmtree(tmp, ignore_errors=True)
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")

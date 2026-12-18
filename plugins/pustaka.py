@@ -7,7 +7,9 @@ at its headings; a question is matched against those parts and only the best
 few are handed to the model, so a large library does not slow every turn.
 
 Files are read again when they change: edit, add or delete a note and the next
-question sees it, with no restart. The folder is private and kept out of git.
+question sees it, with no restart. The folder ships with default Malaysia notes
+and is tracked in git: a note added here is pushed with the rest, so keep
+anything private out of it.
 
 Matching is by words, not meaning, but a word inside a longer word counts
 ("merdeka" finds "kemerdekaan"), which covers most Malay affixes.
