@@ -83,6 +83,31 @@ for i in range(400):
     chat.add_line(f"You: {i}")
 check("chat_is_capped", len(chat.kinds()) <= R.ChatView.MAX, len(chat.kinds()))
 
+# the newest message stays in sight, even a long wrapped answer that grows after layout
+import time as _t2
+def settle(ms=400):
+    end = _t2.monotonic() + ms / 1000
+    while _t2.monotonic() < end:
+        app.processEvents(); _t2.sleep(0.01)
+tall = R.ChatView(ai_name="Pak Abu")
+tall.resize(330, 420); tall.show(); settle()
+for i in range(6):
+    tall.add_line("You: soalan " + str(i))
+    tall.add_line("Pak Abu: " + ("jawapan panjang yang perlu dibalut ke beberapa baris " * 8))
+    settle(60)
+settle()
+bar = tall._area.verticalScrollBar()
+check("chat_scrolls_to_newest", bar.maximum() > 0 and bar.value() == bar.maximum(),
+      (bar.value(), bar.maximum()))
+bar.setValue(0); settle(100)
+tall.add_line("Pak Abu: satu lagi")
+settle()
+check("chat_leaves_reader_scrolled_up", bar.value() < bar.maximum() // 2, (bar.value(), bar.maximum()))
+tall.add_line("You: hello")
+settle()
+check("own_message_jumps_to_newest", bar.value() == bar.maximum(), (bar.value(), bar.maximum()))
+tall.hide()
+
 comp = R.ComputerCard()
 comp.set_values(35, 59, 80); comp.set_windows(7)
 check("computer_values", comp.values() == (35, 59, 80), comp.values())

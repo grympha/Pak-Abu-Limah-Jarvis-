@@ -106,6 +106,19 @@ def text_of(path, limit: int = TEXT_LIMIT) -> str:
     return out[:limit]
 
 
+def warm() -> None:
+    """Load the PDF and Office readers ahead of time. The first import of
+    openpyxl / python-docx / python-pptx takes a second or more, which made the
+    first spreadsheet, document or slides preview look stuck. Safe to call from
+    any thread; a reader that is missing is skipped."""
+    import importlib
+    for name in ("pypdfium2", "openpyxl", "docx", "pptx"):
+        try:
+            importlib.import_module(name)
+        except Exception:
+            pass
+
+
 def make(path, page: int = 0, width: int = 900) -> Preview:
     p = Path(str(path))
     try:

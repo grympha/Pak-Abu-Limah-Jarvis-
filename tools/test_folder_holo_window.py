@@ -52,6 +52,10 @@ for i in range(3):
 started = []
 FV.os.startfile = lambda p: started.append(str(p))
 
+from core import folder_preview as FPV
+warmed = []
+FPV.warm = lambda: warmed.append(1)
+
 from gui.look import LOOK
 LOOK["panels"] = "rumah"
 from gui.window import MainWindow
@@ -90,6 +94,7 @@ ui.show_folder(str(tmp))
 check("opens", wait(lambda: win.folder_open() and win._folder_holo.view() == "tiles"
                     and len(win._folder_holo._entries) == 4))
 check("is_open_flag", ui.folder_is_open())
+check("office_readers_warmed_on_open", wait(lambda: bool(warmed)), warmed)
 check("visible", win._folder_holo.isVisible())
 check("listing_order", [e.name for e in win._folder_holo._entries][:1] == ["Sub"])
 pump(0.6)

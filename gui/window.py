@@ -3611,6 +3611,13 @@ class MainWindow(QMainWindow):
 
     def _folder_show(self) -> None:
         self._folder_is_open = True
+        if not getattr(self, "_folder_warmed", False):
+            self._folder_warmed = True
+
+            def warm():
+                from core import folder_preview
+                folder_preview.warm()
+            threading.Thread(target=warm, daemon=True, name="folder-warm").start()
         h = self._folder_holo
         h.set_listing("", [], "Opening…")
         # In the KL look the ask bar and chips live inside the city scene: put

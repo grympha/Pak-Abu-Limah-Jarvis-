@@ -469,6 +469,24 @@ class ChatView(GlassCard):
         self._area.setWidget(inner)
         self.body.addWidget(self._area, 1)
         self.set_sub(tr("rumah.chat.today"))
+        # Follow the newest message. A wrapped bubble only gets its height after
+        # layout, so stay pinned while the range grows, unless the reader has
+        # scrolled up to read something older.
+        self._stick = True
+        bar = self._area.verticalScrollBar()
+        bar.rangeChanged.connect(self._follow)
+        bar.valueChanged.connect(self._note_scroll)
+
+    def _at_bottom(self) -> bool:
+        bar = self._area.verticalScrollBar()
+        return bar.value() >= bar.maximum() - 4
+
+    def _note_scroll(self, _v: int) -> None:
+        self._stick = self._at_bottom()
+
+    def _follow(self, _lo: int = 0, hi: int = 0) -> None:
+        if self._stick:
+            self._area.verticalScrollBar().setValue(self._area.verticalScrollBar().maximum())
 
     def set_ai_name(self, name: str) -> None:
         self._ai = (name or "Pak Abu").strip().lower()
@@ -514,8 +532,9 @@ class ChatView(GlassCard):
             _k, old = self._items.pop(0)
             old.setParent(None)
             old.deleteLater()
-        QTimer.singleShot(0, lambda: self._area.verticalScrollBar().setValue(
-            self._area.verticalScrollBar().maximum()))
+        if kind == "you":
+            self._stick = True                  # your own question: jump to it
+        self._follow()
 
     def _bubble(self, kind: str, words: str, stamp: str) -> QWidget:
         row = QWidget()

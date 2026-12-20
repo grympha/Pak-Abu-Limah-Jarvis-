@@ -93,6 +93,7 @@ class FolderHolo(QWidget):
         self._stop_video()
         self._pv_path, self._pv, self._view = str(path), preview, "preview"
         self._pv_img, self._text_off = None, 0
+        self._note = ""
         kind = getattr(preview, "kind", "card")
         if kind == "pdf" and preview.png:
             img = QImage()
@@ -179,6 +180,7 @@ class FolderHolo(QWidget):
             if e.is_dir:
                 self.want_folder.emit(e.path)
             else:
+                self.set_note(f"Opening {e.name}…")     # the preview loads on a worker
                 self.want_preview.emit(e.path, 0)
         self.update()
 

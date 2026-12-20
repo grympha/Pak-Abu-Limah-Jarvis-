@@ -87,5 +87,16 @@ FP.make(pdf, 0)
 FP_pdfium.PdfDocument = _real_doc
 check("pdf_render_locked", held and all(held), held)
 
+# ── office readers load ahead, so the first Excel/Word/slides preview is quick ──
+import subprocess
+code = ("import sys; sys.path.insert(0, '.'); from core import folder_preview as F; "
+        "F.warm(); print(all(m in sys.modules for m in ('openpyxl', 'docx', 'pptx', 'pypdfium2')))")
+try:
+    out = subprocess.run([sys.executable, "-c", code], cwd=str(ROOT), capture_output=True,
+                         text=True, timeout=60)
+    check("warm_loads_readers", out.stdout.strip() == "True", (out.stdout, out.stderr[-300:]))
+except Exception as e:
+    check("warm_loads_readers", False, e)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.stdout.flush(); os._exit(1 if fails else 0)
