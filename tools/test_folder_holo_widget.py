@@ -256,6 +256,23 @@ for key, r in FolderHolo.content_rects().items():
 check("frame_fits_tile", all(QRectF(0, 0, 100, 100).contains(f.boundingRect()) for f in fr),
       [f.boundingRect() for f in fr])
 
+# ── a Close button, top right ──
+w.clear_pointer(); w.set_listing(base, entries, "Downloads")
+cr = w.close_rect()
+check("close_button_top_right", cr.width() > 20 and cr.right() > w.width() * 0.85 and cr.top() < w.height() * 0.2, cr)
+check("close_not_over_back", not cr.intersects(w.back_rect()))
+n0 = got["closed"]
+QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at(cr))
+check("click_close_closes", got["closed"] == n0 + 1, got["closed"])
+w.set_preview(entries[5].path, Preview("text", entries[5].name, "", None, "isi", 0, 1))
+QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at(w.close_rect()))
+check("close_works_in_preview", got["closed"] == n0 + 2, got["closed"])
+c = w.close_rect()
+w.pointer(c.center().x() / w.width(), c.center().y() / w.height())
+w.pinch()
+check("hand_pinch_on_close", got["closed"] == n0 + 3 and not got["open"][-1:] == [entries[5].path], got["closed"])
+w.clear_pointer()
+
 src = (ROOT / "gui" / "folder_holo.py").read_text(encoding="utf-8")
 check("no_hardcoded_font_family", "QFont(\"" not in src and "QFont('" not in src)
 import re

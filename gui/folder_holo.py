@@ -7,6 +7,7 @@
     pointer(x, y) / pinch() / swipe(dir) / pick(n)  hand gestures or voice
     mouse: hover lights a tile, click opens it      Back button (top left), right-click
                                                    or Backspace: one step back
+                                                   Close button (top right): closed()
 
 It only asks; the window does the work: want_folder(path) (".." = one up),
 want_preview(path, page), want_open(path) and want_thumbs(paths) — small
@@ -64,6 +65,7 @@ class FolderHolo(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, False)
         self.setMouseTracking(True)          # hover lights the tile under the mouse
         self._back_hot = False
+        self._close_hot = False
         self._thumbs: dict = {}              # path -> QImage, or str (the first words)
         self._thumb_asked: set = set()
         self._path, self._entries, self._crumb = "", [], ""
@@ -203,6 +205,9 @@ class FolderHolo(QWidget):
     def back_rect(self) -> QRectF:
         return QRectF(16, 8, 104, 32)
 
+    def close_rect(self) -> QRectF:
+        return QRectF(max(140.0, self.width() - 120.0), 8, 104, 32)
+
     def back(self) -> None:
         """One step back: from a file to its folder, or out of this folder."""
         if self._view == "preview":
@@ -221,16 +226,17 @@ class FolderHolo(QWidget):
     def mouseMoveEvent(self, ev) -> None:
         pos = ev.position()
         self._back_hot = self.back_rect().contains(pos)
+        self._close_hot = self.close_rect().contains(pos)
         over = -1
         if self._view == "tiles":
             over = self._tile_at(pos)
             self._hot = over
-        self.setCursor(Qt.CursorShape.PointingHandCursor if self._back_hot or over >= 0
+        self.setCursor(Qt.CursorShape.PointingHandCursor if self._back_hot or self._close_hot or over >= 0
                        else Qt.CursorShape.ArrowCursor)
         self.update()
 
     def leaveEvent(self, ev) -> None:
-        self._back_hot = False
+        self._back_hot = self._close_hot = False
         if self._view == "tiles" and self._ptr is None:
             self._hot = -1
         self.update()
@@ -241,7 +247,9 @@ class FolderHolo(QWidget):
         if ev.button() == Qt.MouseButton.RightButton:
             self.back()
         elif ev.button() == Qt.MouseButton.LeftButton:
-            if self.back_rect().contains(pos):
+            if self.close_rect().contains(pos):
+                self.closed.emit()
+            elif self.back_rect().contains(pos):
                 self.back()
             elif self._view == "tiles":
                 i = self._tile_at(pos)
@@ -265,6 +273,9 @@ class FolderHolo(QWidget):
 
     def pinch(self) -> None:
         self._pinch_at = time.monotonic()
+        if self._ptr is not None and self.close_rect().adjusted(-12, -8, 12, 8).contains(self._ptr):
+            self.closed.emit()                  # the hand pinched the Close button
+            return
         if self._ptr is not None and self.back_rect().adjusted(-12, -8, 12, 8).contains(self._ptr):
             self.back()                         # the hand pinched the Back button
             return
@@ -801,16 +812,19 @@ class FolderHolo(QWidget):
             p.drawText(QRectF(0, H - 70, W, 20), Qt.AlignmentFlag.AlignHCenter, self._note)
 
     def _paint_back(self, p):
-        r = self.back_rect()
+        self._paint_button(p, self.back_rect(), "‹  Back", self._back_hot)
+        self._paint_button(p, self.close_rect(), "Close  ✕", self._close_hot)
+
+    def _paint_button(self, p, r: QRectF, text: str, mouse_on: bool) -> None:
         hand = self._ptr is not None and r.adjusted(-12, -8, 12, 8).contains(self._ptr)
-        lit = self._back_hot or hand
+        lit = mouse_on or hand
         line = C.ACC if lit else C.PRI
         p.setPen(QPen(_col(line, 0.95 if lit else 0.7), 1.5))
         p.setBrush(_col(line, 0.18 if lit else 0.08))
         p.drawRoundedRect(r, 6, 6)
         p.setFont(px_font(13))
         p.setPen(_col(C.ACC if lit else C.WHITE, 1))
-        p.drawText(r, Qt.AlignmentFlag.AlignCenter, "‹  Back")
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
 
     def _paint_ring(self, p):
         if self._ring is None:

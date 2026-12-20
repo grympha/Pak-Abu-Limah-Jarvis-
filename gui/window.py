@@ -3541,6 +3541,7 @@ class MainWindow(QMainWindow):
         self._folder_holo.want_preview.connect(self._folder_preview)
         self._folder_holo.want_open.connect(self._folder_open_app)
         self._folder_holo.want_thumbs.connect(self._folder_thumbs)
+        self._folder_holo.closed.connect(self._folder_close)
         self._folder_holo.left_preview.connect(self._folder_drop_preview)
         self._folder_pv_req = 0
         from PyQt6.QtGui import QShortcut, QKeySequence

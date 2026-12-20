@@ -210,6 +210,16 @@ check("thumbs_land", wait(lambda: win._folder_holo.has_thumb(str(tmp / "note0.tx
                           or win._folder_holo.has_thumb(str((tmp / "note0.txt").resolve()))))
 ui.hide_folder(); pump(0.6)
 
+# ── the Close button shuts the hologram ──────────────────────────────────────
+from PyQt6.QtTest import QTest as _QTc
+from PyQt6.QtCore import QPoint as _QPc
+ui.show_folder(str(tmp)); wait(lambda: win.folder_open())
+_cr = win._folder_holo.close_rect()
+_QTc.mouseClick(win._folder_holo, _Qt.MouseButton.LeftButton, _Qt.KeyboardModifier.NoModifier,
+                _QPc(int(_cr.center().x()), int(_cr.center().y())))
+pump(0.6)
+check("close_button_closes", not win.folder_open() and not win._folder_holo.isVisible())
+
 # ── Back returns to the folder you came from ─────────────────────────────────
 deep = (tmp / "Sub" / "Deep").resolve()
 at_path = lambda q: Path(win._folder_path or ".").resolve() == Path(q).resolve()
