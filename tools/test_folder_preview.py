@@ -87,6 +87,29 @@ FP.make(pdf, 0)
 FP_pdfium.PdfDocument = _real_doc
 check("pdf_render_locked", held and all(held), held)
 
+# ── small thumbnails for the tiles ──
+big = tmp / "big.jpg"
+Image.new("RGB", (1600, 900), (20, 120, 200)).save(big)
+th = FP.thumb(big)
+check("thumb_image_png", th and th[0] == "image" and th[1].startswith(b"\x89PNG"), th and th[0])
+if th and th[0] == "image":
+    import io as _io
+    tw, thh = Image.open(_io.BytesIO(th[1])).size
+    check("thumb_image_small", max(tw, thh) <= FP.THUMB and min(tw, thh) > 0, (tw, thh))
+tp = FP.thumb(pdf)
+check("thumb_pdf_page_one", tp and tp[0] == "image" and tp[1].startswith(b"\x89PNG"), tp and tp[0])
+tt = FP.thumb(txt)
+check("thumb_text_lines", tt == ("text", "barang dapur\ntelur\nsusu"), tt)
+tx = FP.thumb(tmp / "bajet.xlsx")
+check("thumb_xlsx_words", tx and tx[0] == "text" and "Bajet" in tx[1], tx)
+check("thumb_text_short", len(FP.thumb(txt)[1]) <= FP.THUMB_TEXT)
+check("thumb_secret_none", FP.thumb(tmp / "api_keys.json") is None)
+check("thumb_zip_none", FP.thumb(tmp / "junk.zip") is None)
+check("thumb_missing_none", FP.thumb(tmp / "nope.png") is None)
+check("thumb_broken_none", FP.thumb(tmp / "broken.pdf") is None)
+(tmp / "fake.jpg").write_bytes(os.urandom(500))
+check("thumb_bad_image_none", FP.thumb(tmp / "fake.jpg") is None)
+
 # ── office readers load ahead, so the first Excel/Word/slides preview is quick ──
 import subprocess
 code = ("import sys; sys.path.insert(0, '.'); from core import folder_preview as F; "

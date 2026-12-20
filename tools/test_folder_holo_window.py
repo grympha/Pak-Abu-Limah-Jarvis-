@@ -52,6 +52,7 @@ for i in range(3):
 started = []
 FV.os.startfile = lambda p: started.append(str(p))
 
+(tmp / "Sub" / "Deep").mkdir()
 from core import folder_preview as FPV
 warmed = []
 FPV.warm = lambda: warmed.append(1)
@@ -202,6 +203,25 @@ ui.show_folder(str(tmp)); wait(lambda: win.folder_open())
 win.activateWindow(); win.setFocus(); pump()
 QTest.keyClick(win.focusWidget() or win, _Qt.Key.Key_Escape); pump(0.6)
 check("esc_closes", not win.folder_open())
+
+# ── thumbnails arrive from a worker ──────────────────────────────────────────
+ui.show_folder(str(tmp)); wait(lambda: win.folder_open() and len(win._folder_holo._entries) >= 4)
+check("thumbs_land", wait(lambda: win._folder_holo.has_thumb(str(tmp / "note0.txt"))
+                          or win._folder_holo.has_thumb(str((tmp / "note0.txt").resolve()))))
+ui.hide_folder(); pump(0.6)
+
+# ── Back returns to the folder you came from ─────────────────────────────────
+deep = (tmp / "Sub" / "Deep").resolve()
+at_path = lambda q: Path(win._folder_path or ".").resolve() == Path(q).resolve()
+ui.show_folder(str(tmp)); wait(lambda: win.folder_open() and at_path(tmp))
+ui.show_folder(str(deep)); wait(lambda: at_path(deep))
+ui.folder_command("back", "")
+check("back_to_previous_folder", wait(lambda: at_path(tmp)), win._folder_path)
+ui.hide_folder(); pump(0.6)
+ui.show_folder(str(deep)); wait(lambda: win.folder_open() and at_path(deep))
+ui.folder_command("back", "")
+check("back_without_history_goes_up", wait(lambda: at_path(tmp / "Sub")), win._folder_path)
+ui.hide_folder(); pump(0.6)
 
 # ── refusals ─────────────────────────────────────────────────────────────────
 n = len(logs)

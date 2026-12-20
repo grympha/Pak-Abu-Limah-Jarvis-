@@ -5,9 +5,12 @@
                                                    the viewer, gently bobbing
     FolderHolo.set_preview(path, preview)          one file, floating tilted
     pointer(x, y) / pinch() / swipe(dir) / pick(n)  hand gestures or voice
+    mouse: hover lights a tile, click opens it      Back button (top left), right-click
+                                                   or Backspace: one step back
 
 It only asks; the window does the work: want_folder(path) (".." = one up),
-want_preview(path, page) and want_open(path). Nothing here reads a folder,
+want_preview(path, page), want_open(path) and want_thumbs(paths) — small
+pictures for the tiles on screen, handed back through set_thumb(path, thumb). Nothing here reads a folder,
 opens a file in an app or changes a file. The whole widget is laid over the
 centre and starts with a dark veil, so everything under it is dimmed.
 
@@ -50,6 +53,7 @@ class FolderHolo(QWidget):
     want_folder = pyqtSignal(str)
     want_preview = pyqtSignal(str, int)
     want_open = pyqtSignal(str)
+    want_thumbs = pyqtSignal(list)       # file paths on this page with no thumbnail yet
     closed = pyqtSignal()
     left_preview = pyqtSignal()           # back to the tiles: drop any preview in flight
 
@@ -58,7 +62,10 @@ class FolderHolo(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, False)
-        self.setMouseTracking(False)
+        self.setMouseTracking(True)          # hover lights the tile under the mouse
+        self._back_hot = False
+        self._thumbs: dict = {}              # path -> QImage, or str (the first words)
+        self._thumb_asked: set = set()
         self._path, self._entries, self._crumb = "", [], ""
         self._page, self._hot, self._view = 0, -1, "tiles"
         self._note, self._note_at = "", 0.0
@@ -86,8 +93,43 @@ class FolderHolo(QWidget):
         self._path, self._entries, self._crumb = str(path), list(entries or []), str(crumb or "")
         self._page, self._hot, self._view = 0, -1, "tiles"
         self._pv_path, self._pv, self._pv_img = "", None, None
+        self._thumb_asked = set()            # a new visit: try files without a thumbnail again
         self._layout()
+        self._ask_thumbs()
         self.update()
+
+    THUMB_CACHE = 400
+
+    def set_thumb(self, path: str, thumb) -> None:
+        try:
+            kind, data = thumb
+        except (TypeError, ValueError):
+            return
+        if kind == "image":
+            img = QImage()
+            if not isinstance(data, (bytes, bytearray)) or not img.loadFromData(bytes(data)) or img.isNull():
+                return
+            value = img
+        elif kind == "text" and isinstance(data, str):
+            value = data
+        else:
+            return
+        self._thumbs[str(path)] = value
+        while len(self._thumbs) > self.THUMB_CACHE:
+            self._thumbs.pop(next(iter(self._thumbs)))
+        self.update()
+
+    def has_thumb(self, path: str) -> bool:
+        return str(path) in self._thumbs
+
+    def _ask_thumbs(self) -> None:
+        want = [e.path for e in page_of(self._entries, self._page)
+                if not e.is_dir and e.path not in self._thumbs and e.path not in self._thumb_asked]
+        if want:
+            if len(self._thumb_asked) > self.THUMB_CACHE * 2:
+                self._thumb_asked = set()
+            self._thumb_asked.update(want)
+            self.want_thumbs.emit(want)
 
     def set_preview(self, path: str, preview) -> None:
         self._stop_video()
@@ -157,9 +199,62 @@ class FolderHolo(QWidget):
             self.swipe(way)
         ev.accept()
 
+    # ── the mouse ────────────────────────────────────────────────────────────
+    def back_rect(self) -> QRectF:
+        return QRectF(16, 8, 104, 32)
+
+    def back(self) -> None:
+        """One step back: from a file to its folder, or out of this folder."""
+        if self._view == "preview":
+            self.swipe("down")
+        else:
+            self.want_folder.emit("..")
+
+    def _tile_at(self, pos: QPointF) -> int:
+        if not self._rects:
+            self._layout()
+        for i, r in enumerate(self._rects):
+            if r.contains(pos):
+                return i
+        return -1
+
+    def mouseMoveEvent(self, ev) -> None:
+        pos = ev.position()
+        self._back_hot = self.back_rect().contains(pos)
+        over = -1
+        if self._view == "tiles":
+            over = self._tile_at(pos)
+            self._hot = over
+        self.setCursor(Qt.CursorShape.PointingHandCursor if self._back_hot or over >= 0
+                       else Qt.CursorShape.ArrowCursor)
+        self.update()
+
+    def leaveEvent(self, ev) -> None:
+        self._back_hot = False
+        if self._view == "tiles" and self._ptr is None:
+            self._hot = -1
+        self.update()
+        super().leaveEvent(ev)
+
+    def mousePressEvent(self, ev) -> None:
+        pos = ev.position()
+        if ev.button() == Qt.MouseButton.RightButton:
+            self.back()
+        elif ev.button() == Qt.MouseButton.LeftButton:
+            if self.back_rect().contains(pos):
+                self.back()
+            elif self._view == "tiles":
+                i = self._tile_at(pos)
+                if i >= 0:
+                    self._hot = i
+                    self.pinch()
+        ev.accept()
+
     def keyPressEvent(self, ev) -> None:
         k = ev.key()
-        if k in (Qt.Key.Key_PageDown, Qt.Key.Key_Right):
+        if k == Qt.Key.Key_Backspace:
+            self.back()
+        elif k in (Qt.Key.Key_PageDown, Qt.Key.Key_Right):
             self.swipe("left")
         elif k in (Qt.Key.Key_PageUp, Qt.Key.Key_Left):
             self.swipe("right")
@@ -170,6 +265,9 @@ class FolderHolo(QWidget):
 
     def pinch(self) -> None:
         self._pinch_at = time.monotonic()
+        if self._ptr is not None and self.back_rect().adjusted(-12, -8, 12, 8).contains(self._ptr):
+            self.back()                         # the hand pinched the Back button
+            return
         if self._view == "preview":
             if self._pv_path:
                 self.want_open.emit(self._pv_path)
@@ -218,6 +316,7 @@ class FolderHolo(QWidget):
             elif way == "down":
                 self.want_folder.emit("..")
             self._layout()
+            self._ask_thumbs()
         self.update()
 
     def keep_above(self, widget) -> None:
@@ -449,55 +548,145 @@ class FolderHolo(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(rg)
             p.drawEllipse(shadow)
-            line = C.ACC if hot else C.PRI
             poly = QPolygonF(q)
-            g = QLinearGradient(q[0], q[2])
-            g.setColorAt(0, _col(line, 0.24 if hot else 0.20))
-            g.setColorAt(0.55, _col(C.BG, 0.55))
-            g.setColorAt(1, _col(line, 0.10))
-            p.setBrush(g)
-            p.setPen(QPen(_col(line, 0.95 if hot else 0.65), 2 if hot else 1.2))
-            p.drawPolygon(poly)
-            # the tile's face, drawn flat then mapped onto its quad
+            # the frame and the face, drawn flat on 100 x 100 then mapped onto the tile's quad
             tr = QTransform()
             if QTransform.quadToQuad(QPolygonF([QPointF(0, 0), QPointF(100, 0), QPointF(100, 100), QPointF(0, 100)]),
                                      poly, tr):
                 p.save()
                 p.setTransform(tr, True)
+                self._paint_frame(p, i, hot)
+                p.setClipPath(self.frame_path(i, self.INNER))
                 self._paint_face(p, e, i, hot)
                 p.restore()
 
+    # ── the HUD frame of a tile: cut corners, an inner line, light bars, ticks ──
+    OUTER, INNER = 2.0, 5.5
+    # corner cuts (top-left, top-right, bottom-right, bottom-left), in tile units; tiles take turns
+    _CUTS = ((0, 10, 14, 0),)                 # one design for every tile
+
+    @classmethod
+    def frame_path(cls, i: int, inset: float = 2.0) -> QPainterPath:
+        tl, tr, br, bl = cls._CUTS[i % len(cls._CUTS)]
+        a, b = inset, 100.0 - inset
+        pts = [(a + tl, a), (b - tr, a), (b, a + tr), (b, b - br), (b - br, b), (a + bl, b), (a, b - bl), (a, a + tl)]
+        path = QPainterPath()
+        path.moveTo(*pts[0])
+        for x, y in pts[1:]:
+            path.lineTo(x, y)
+        path.closeSubpath()
+        return path
+
+    def _paint_frame(self, p, i: int, hot: bool) -> None:
+        line = C.ACC if hot else C.PRI
+        g = QLinearGradient(0, 0, 100, 100)
+        g.setColorAt(0, _col(line, 0.22 if hot else 0.16))
+        g.setColorAt(0.55, _col(C.BG, 0.72))
+        g.setColorAt(1, _col(line, 0.10))
+        p.setBrush(g)
+        p.setPen(QPen(_col(line, 0.95 if hot else 0.75), 1.6 if hot else 1.1))
+        p.drawPath(self.frame_path(i, self.OUTER))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(_col(line, 0.45 if hot else 0.32), 0.6))
+        p.drawPath(self.frame_path(i, self.INNER))
+        # light bars on the edge, and a strip of ticks: where depends on the tile's shape
+        bar = QPen(_col(line, 1.0 if hot else 0.85), 2.6)
+        bar.setCapStyle(Qt.PenCapStyle.FlatCap)
+        p.setPen(bar)
+        tl, tr, br, bl = self._CUTS[i % len(self._CUTS)]
+        p.drawLine(QPointF(4 + tl, 0.6), QPointF(34 + tl, 0.6))
+        p.drawLine(QPointF(99.4, 56), QPointF(99.4, 82 - br))
+        ticks = [QRectF(14 + k * 4.2, 97.2, 2.4, 2.2) for k in range(8)]
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(_col(line, 0.75 if hot else 0.55))
+        for r in ticks:
+            p.drawRect(r)
+
+    # where things sit on a tile (100 x 100), all well inside the frame's inner line
+    _R_NUM = QRectF(11, 12, 16, 9)
+    _R_THUMB = QRectF(11, 12, 74, 44)
+    _R_TAG = QRectF(63, 47, 22, 9)
+    _R_ICON = QRectF(30, 16, 40, 40)
+    _R_NAME = QRectF(11, 60, 78, 12)
+    _R_DATE = QRectF(11, 73, 72, 10)
+
+    @classmethod
+    def content_rects(cls) -> dict:
+        return {"number": cls._R_NUM, "thumb": cls._R_THUMB, "tag": cls._R_TAG, "icon": cls._R_ICON,
+                "name": cls._R_NAME, "date": cls._R_DATE}
+
     def _paint_face(self, p, e, i, hot):
         line = C.ACC if hot else C.PRI
-        p.setFont(px_font(8, mono=True))
-        p.setPen(_col(line, 0.8))
-        p.drawText(QRectF(6, 3, 30, 12), Qt.AlignmentFlag.AlignLeft, str(i + 1))
-        kc = C.ACC if e.kind == "folder" else (C.TEXT_DIM if e.kind == "program" else C.PRI)
-        p.setPen(QPen(_col(kc, 0.95), 2))
-        p.setBrush(_col(kc, 0.12))
-        if e.kind == "folder":
-            path = QPainterPath()
-            path.moveTo(32, 26); path.lineTo(46, 26); path.lineTo(50, 31); path.lineTo(68, 31)
-            path.lineTo(68, 55); path.lineTo(32, 55); path.closeSubpath()
-            p.drawPath(path)
+        th = None if e.is_dir else self._thumbs.get(e.path)
+        if th is not None:
+            self._paint_thumb(p, e, hot, th)
         else:
-            path = QPainterPath()
-            path.moveTo(37, 20); path.lineTo(57, 20); path.lineTo(64, 27); path.lineTo(64, 57)
-            path.lineTo(37, 57); path.closeSubpath()
-            p.drawPath(path)
-            p.setFont(px_font(8, mono=True))
-            p.drawText(QRectF(36, 36, 29, 14), Qt.AlignmentFlag.AlignCenter, _LABEL.get(e.kind, "•"))
-        p.setFont(px_font(9))
+            self._paint_icon(p, e)
+        # the tile number, on a small dark tab
+        p.setFont(px_font(6.5, mono=True))
+        p.fillRect(self._R_NUM, _col(C.BG, 0.85))
+        p.setPen(_col(line, 1))
+        p.drawText(self._R_NUM, Qt.AlignmentFlag.AlignCenter, str(i + 1))
+        p.setFont(px_font(8.5))
         p.setPen(_col(C.WHITE if not hot else C.ACC, 1.0))
-        name = p.fontMetrics().elidedText(e.name, Qt.TextElideMode.ElideMiddle, 92)
-        p.drawText(QRectF(4, 62, 92, 14), Qt.AlignmentFlag.AlignCenter, name)
-        p.setFont(px_font(7.5))
+        r = self._R_NAME
+        name = p.fontMetrics().elidedText(e.name, Qt.TextElideMode.ElideMiddle, int(r.width()))
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, name)
+        p.setFont(px_font(7))
         p.setPen(_col(C.TEXT_DIM, 0.95))
         try:
             when = time.strftime("%d %b", time.localtime(e.mtime)) if e.mtime else ""
         except (OSError, OverflowError, ValueError):   # pre-1970 or far-future dates on Windows
             when = ""
-        p.drawText(QRectF(4, 77, 92, 12), Qt.AlignmentFlag.AlignCenter, when)
+        p.drawText(self._R_DATE, Qt.AlignmentFlag.AlignCenter, when)
+
+    def _paint_icon(self, p, e):
+        """No picture: a folder or page outline in the middle."""
+        kc = C.ACC if e.kind == "folder" else (C.TEXT_DIM if e.kind == "program" else C.PRI)
+        p.setPen(QPen(_col(kc, 0.95), 2))
+        p.setBrush(_col(kc, 0.12))
+        path = QPainterPath()
+        if e.kind == "folder":
+            path.moveTo(33, 24); path.lineTo(46, 24); path.lineTo(50, 29); path.lineTo(67, 29)
+            path.lineTo(67, 52); path.lineTo(33, 52); path.closeSubpath()
+            p.drawPath(path)
+        else:
+            path.moveTo(38, 19); path.lineTo(56, 19); path.lineTo(63, 26); path.lineTo(63, 54)
+            path.lineTo(38, 54); path.closeSubpath()
+            p.drawPath(path)
+            p.setFont(px_font(8, mono=True))
+            p.drawText(QRectF(37, 33, 27, 14), Qt.AlignmentFlag.AlignCenter, _LABEL.get(e.kind, "•"))
+
+    def _paint_thumb(self, p, e, hot, th):
+        """The real picture: the photo, page 1, or the first lines, inside its own box."""
+        line = C.ACC if hot else C.PRI
+        box = self._R_THUMB
+        p.save()
+        p.setClipRect(box)
+        if isinstance(th, str):
+            p.fillRect(box, _col(C.BG, 0.9))
+            p.setFont(px_font(5, mono=True))
+            p.setPen(_col(C.TEXT, 0.85))
+            y = box.top() + 11                         # below the tile number
+            for ln in th.splitlines()[:5]:
+                p.drawText(QRectF(box.left() + 3, y, box.width() - 6, 7), Qt.AlignmentFlag.AlignLeft, ln[:40])
+                y += 6.5
+        else:
+            k = max(box.width() / max(1, th.width()), box.height() / max(1, th.height()))
+            w, h = th.width() * k, th.height() * k
+            top = box.top() if e.kind == "pdf" else box.center().y() - h / 2     # a page shows its top
+            p.drawImage(QRectF(box.center().x() - w / 2, top, w, h), th)
+            p.fillRect(box, _col(C.PRI, 0.10))                                 # a hologram tint
+        p.restore()
+        p.setPen(QPen(_col(line, 0.8), 0.6))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(box)
+        tag = _LABEL.get(e.kind, "")
+        if tag and tag != "•":
+            p.setFont(px_font(6.5, mono=True))
+            p.fillRect(self._R_TAG, _col(C.BG, 0.85))
+            p.setPen(_col(line, 1))
+            p.drawText(self._R_TAG, Qt.AlignmentFlag.AlignCenter, tag)
 
     def _card_quad(self, w: float, h: float):
         """A floating card of w x h in the middle, turned a little toward the hand."""
@@ -595,20 +784,33 @@ class FolderHolo(QWidget):
         p.setPen(_col(C.PRI, 0.85))
         if self._view == "tiles":
             foot = f"PAGE {self._page + 1} OF {pages(self._entries)}  ·  {len(self._entries)} ITEMS"
-            legend = "✌ close  ·  ⇣ swipe: up a folder\n⇆ swipe, wheel or ← →: page  ·  🤏 pinch: preview"
+            legend = "✌ close  ·  ⇣ swipe or right-click: back\n⇆ swipe, wheel or ← →: page  ·  🤏 pinch or click: preview"
         else:
             pv = self._pv
             foot = (f"PAGE {pv.page + 1} OF {pv.pages}  ·  " if pv is not None and pv.kind == "pdf" else "") \
                 + "PINCH AGAIN TO OPEN IN ITS APP"
-            legend = "⇣ swipe: back to the folder\n⇆ swipe: turn page  ·  🤏 pinch: open in app"
+            legend = "⇣ swipe or right-click: back to the folder\n⇆ swipe: turn page  ·  🤏 pinch: open in app"
         p.drawText(QRectF(0, H - 20, W, 18), Qt.AlignmentFlag.AlignHCenter, foot)
         p.setFont(px_font(11))
         p.setPen(_col(C.TEXT_DIM, 0.95))
         p.drawText(QRectF(14, H - 46, 360, 40), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom, legend)
+        self._paint_back(p)
         if self._note and time.monotonic() - self._note_at < 4.0:
             p.setFont(px_font(13, mono=True))
             p.setPen(_col(C.ACC, 1))
             p.drawText(QRectF(0, H - 70, W, 20), Qt.AlignmentFlag.AlignHCenter, self._note)
+
+    def _paint_back(self, p):
+        r = self.back_rect()
+        hand = self._ptr is not None and r.adjusted(-12, -8, 12, 8).contains(self._ptr)
+        lit = self._back_hot or hand
+        line = C.ACC if lit else C.PRI
+        p.setPen(QPen(_col(line, 0.95 if lit else 0.7), 1.5))
+        p.setBrush(_col(line, 0.18 if lit else 0.08))
+        p.drawRoundedRect(r, 6, 6)
+        p.setFont(px_font(13))
+        p.setPen(_col(C.ACC if lit else C.WHITE, 1))
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, "‹  Back")
 
     def _paint_ring(self, p):
         if self._ring is None:

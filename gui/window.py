@@ -3532,6 +3532,7 @@ class MainWindow(QMainWindow):
         self._folder_is_open = False
         self._folder_req = 0
         self._folder_path = ""
+        self._folder_history: list[str] = []
         self._folder_dimmed: list = []
         self._folder_holo = FolderHolo(self._hud_cam_stack)
         self._folder_holo.follow_parent()
@@ -3539,6 +3540,7 @@ class MainWindow(QMainWindow):
         self._folder_holo.want_folder.connect(self._folder_want)
         self._folder_holo.want_preview.connect(self._folder_preview)
         self._folder_holo.want_open.connect(self._folder_open_app)
+        self._folder_holo.want_thumbs.connect(self._folder_thumbs)
         self._folder_holo.left_preview.connect(self._folder_drop_preview)
         self._folder_pv_req = 0
         from PyQt6.QtGui import QShortcut, QKeySequence
@@ -3560,6 +3562,8 @@ class MainWindow(QMainWindow):
     def _on_folder(self, cmd: str, arg: str = "") -> None:
         h = self._folder_holo
         if cmd == "open":
+            if self.folder_open() and self._folder_path:
+                self._folder_history.append(self._folder_path)   # Back comes here
             self._folder_list(arg, first=True)
         elif not self.folder_open():
             return
@@ -3611,6 +3615,7 @@ class MainWindow(QMainWindow):
 
     def _folder_show(self) -> None:
         self._folder_is_open = True
+        self._folder_history = []
         if not getattr(self, "_folder_warmed", False):
             self._folder_warmed = True
 
@@ -3730,6 +3735,9 @@ class MainWindow(QMainWindow):
             if req != self._folder_pv_req:
                 return                          # an older file, folder or a closed preview
             h.set_preview(path, pv)
+        elif kind == "thumb":
+            path, th = data
+            h.set_thumb(path, th)
         elif kind == "error":
             req, text = data
             if req != self._folder_req:
@@ -3740,6 +3748,11 @@ class MainWindow(QMainWindow):
     def _folder_want(self, path: str) -> None:
         from core import folder_view
         self._folder_pv_req += 1                # a new folder: no old preview may land on it
+        if path == ".." and self._folder_history:
+            self._folder_list(self._folder_history.pop())   # Back: the folder you came from
+            return
+        if path != ".." and self._folder_path:
+            self._folder_history.append(self._folder_path)
         if path == "..":
             up = folder_view.parent(self._folder_path) if self._folder_path else None
             if up is None:
@@ -3758,6 +3771,20 @@ class MainWindow(QMainWindow):
         def work():
             self._folder_data_sig.emit("preview", (req, path, folder_preview.make(path, page, 900)))
         threading.Thread(target=work, daemon=True, name="folder-preview").start()
+
+    def _folder_thumbs(self, paths: list) -> None:
+        from core import folder_preview, folder_view
+        paths = [str(x) for x in paths if folder_view.allowed(str(x))]
+
+        def work():
+            for path in paths:
+                if not self.folder_open():
+                    return
+                th = folder_preview.thumb(path)
+                if th is not None:
+                    self._folder_data_sig.emit("thumb", (path, th))
+        if paths:
+            threading.Thread(target=work, daemon=True, name="folder-thumbs").start()
 
     def _folder_drop_preview(self) -> None:
         self._folder_pv_req += 1

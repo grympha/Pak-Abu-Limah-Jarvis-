@@ -7,6 +7,10 @@
         video  played by the window
         card   anything else, or a file that cannot be read: name, size, date
 
+    thumb(path) -> ("image", png) | ("text", first words) | None
+        a small picture for a tile: photos shrunk, page 1 of a PDF, the first
+        lines of text / Word / Excel / slides; None for anything else
+
 Run off the Qt thread. Read only. Never raises. No Qt.
 """
 from __future__ import annotations
@@ -20,6 +24,9 @@ from typing import NamedTuple
 from core.folder_view import is_secret, kind_of
 
 TEXT_LIMIT = 6000
+THUMB = 240                 # longest side of a thumbnail, pixels
+THUMB_TEXT = 400            # characters of text on a thumbnail
+THUMB_MAX_BYTES = 60 * 1024 * 1024    # bigger pictures are not decoded for a tile
 _PDF_LOCK = threading.Lock()                # PDFium is not thread-safe: one render at a time
 
 
@@ -104,6 +111,35 @@ def text_of(path, limit: int = TEXT_LIMIT) -> str:
         with open(p, "r", encoding="utf-8", errors="replace") as f:
             out = f.read(limit + 1)
     return out[:limit]
+
+
+def thumb(path):
+    """A small picture for a tile, or None. Never raises."""
+    p = Path(str(path))
+    try:
+        if not p.is_file() or is_secret(p):
+            return None
+        kind = kind_of(p)
+        if kind == "image":
+            if p.stat().st_size > THUMB_MAX_BYTES:
+                return None
+            from PIL import Image, ImageOps
+            with Image.open(p) as im:
+                im.draft("RGB", (THUMB * 2, THUMB * 2))       # JPEGs decode small: quick
+                im = ImageOps.exif_transpose(im).convert("RGB")
+                im.thumbnail((THUMB, THUMB))
+                buf = io.BytesIO()
+                im.save(buf, format="PNG")
+            return ("image", buf.getvalue())
+        if kind == "pdf":
+            png, _n, _page = pdf_page(p, 0, THUMB)
+            return ("image", png)
+        if kind == "text" or (kind == "office" and p.suffix.lower() in (".docx", ".pptx", ".xlsx")):
+            words = text_of(p, THUMB_TEXT)
+            return ("text", words) if words.strip() else None
+    except Exception:
+        return None
+    return None
 
 
 def warm() -> None:

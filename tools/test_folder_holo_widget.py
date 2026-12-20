@@ -53,7 +53,7 @@ check("hot_other", w.hot() == 5, w.hot())
 w.pinch()
 check("pinch_file_previews", got["preview"] == [(entries[5].path, 0)], got["preview"])
 check("pinch_file_says_opening", "opening" in w._note.lower() and entries[5].name in w._note, w._note)
-w.pointer(0.02, 0.02)
+w.pointer(0.02, 0.95)                # the top-left corner is the Back button now
 check("hot_none_far", w.hot() == -1, w.hot())
 w.pinch()
 check("pinch_nothing", len(got["preview"]) == 1 and len(got["folder"]) == 1)
@@ -165,6 +165,96 @@ check("timer_stops_when_hidden", not w.animating())
 w.show(); w.set_listing(base, entries, "Downloads")
 w.pick(6); w.set_preview(entries[5].path, Preview("text", entries[5].name, "", None, "isi", 0, 1))
 check("preview_clears_opening_note", w._note == "", w._note)
+
+# ── mouse: hover lights a tile, click opens it; a Back button ──
+from PyQt6.QtTest import QTest
+from PyQt6.QtCore import QPoint as _QP
+def at(rect):
+    return _QP(int(rect.center().x()), int(rect.center().y()))
+from PyQt6.QtGui import QMouseEvent
+from PyQt6.QtCore import QEvent
+def move(pt):          # offscreen Qt drops QTest.mouseMove without a button: send the event
+    QApplication.sendEvent(w, QMouseEvent(QEvent.Type.MouseMove, _QPF(pt), _QPF(pt), Qt.MouseButton.NoButton,
+                                          Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+w.clear_pointer()
+w.set_listing(base, entries, "Downloads")
+got["folder"].clear(); got["preview"].clear()
+left = []
+w.left_preview.connect(lambda: left.append(1))
+move(at(w.tile_rect(4)))
+check("mouse_hover_lights_tile", w.hot() == 4, w.hot())
+check("mouse_draws_no_hand_ring", w.ring_pos() is None, w.ring_pos())
+QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at(w.tile_rect(4)))
+check("mouse_click_file_previews", got["preview"] == [(entries[4].path, 0)], got["preview"])
+QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at(w.tile_rect(1)))
+check("mouse_click_folder_opens", got["folder"] == [entries[1].path], got["folder"])
+move(_QP(3, w.height() // 2))
+check("mouse_off_tiles_unlights", w.hot() == -1, w.hot())
+
+br = w.back_rect()
+check("back_button_shown", br.width() > 20 and br.height() > 10 and br.top() < w.height() * 0.2, br)
+got["folder"].clear()
+QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at(br))
+check("back_in_folder_goes_up", got["folder"] == [".."], got["folder"])
+
+w.set_preview(entries[5].path, Preview("text", entries[5].name, "", None, "isi", 0, 1))
+QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at(w.back_rect()))
+check("back_in_preview_to_tiles", w.view() == "tiles" and left, (w.view(), left))
+
+w.set_preview(entries[5].path, Preview("text", entries[5].name, "", None, "isi", 0, 1))
+got["open"].clear()
+QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, _QP(w.width() // 2, w.height() // 2))
+check("click_on_preview_opens_nothing", got["open"] == [] and w.view() == "preview", (got["open"], w.view()))
+QTest.mouseClick(w, Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier, _QP(w.width() // 2, w.height() // 2))
+check("right_click_is_back", w.view() == "tiles", w.view())
+
+got["folder"].clear()
+QTest.keyClick(w, Qt.Key.Key_Backspace)
+check("backspace_is_back", got["folder"] == [".."], got["folder"])
+
+w.set_preview(entries[5].path, Preview("text", entries[5].name, "", None, "isi", 0, 1))
+b = w.back_rect()
+w.pointer(b.center().x() / w.width(), b.center().y() / w.height())
+w.pinch()
+check("hand_pinch_on_back", w.view() == "tiles" and not got["open"], (w.view(), got["open"]))
+
+# ── thumbnails: asked for per page, painted when they land ──
+asked = []
+w.want_thumbs.connect(lambda paths: asked.append(list(paths)))
+w.set_listing(base, entries, "Downloads")
+first = [e.path for e in entries[:12] if not e.is_dir]
+check("asks_thumbs_for_page", asked and asked[-1] == first, asked[-1:] )
+import io as _io
+from PIL import Image as _Im
+buf = _io.BytesIO(); _Im.new("RGB", (60, 40), (10, 200, 90)).save(buf, "PNG")
+w.set_thumb(entries[3].path, ("image", buf.getvalue()))
+w.set_thumb(entries[4].path, ("text", "baris satu\nbaris dua"))
+check("thumb_kept", w.has_thumb(entries[3].path) and w.has_thumb(entries[4].path))
+w.set_thumb(entries[5].path, ("image", b"not a png"))
+check("bad_thumb_ignored", not w.has_thumb(entries[5].path))
+asked.clear()
+w.swipe("left")
+check("asks_next_page_without_cached", asked and entries[3].path not in asked[-1]
+      and asked[-1] == [e.path for e in entries[12:24] if not e.is_dir], asked[-1:])
+w.swipe("right")
+check("cached_not_asked_again", not asked[-1:] or entries[3].path not in asked[-1], asked[-1:])
+from PyQt6.QtGui import QImage as _QI, QPainter as _QP2
+img = _QI(w.size(), _QI.Format.Format_ARGB32); pnt = _QP2(img); w.render(pnt); pnt.end()
+check("paints_with_thumbs", not img.isNull())
+w.set_listing(base, entries, "Downloads")
+check("new_folder_keeps_cache_by_path", w.has_thumb(entries[3].path))
+
+# ── tiles are HUD frames with cut corners, not plain boxes ──
+from PyQt6.QtCore import QRectF
+fr = [FolderHolo.frame_path(i) for i in range(4)]
+check("frame_has_cut_corners", all(f.elementCount() >= 7 for f in fr), [f.elementCount() for f in fr])
+check("one_frame_for_all", len({tuple((round(f.elementAt(k).x), round(f.elementAt(k).y)) for k in range(f.elementCount()))
+                                for f in fr}) == 1)
+inner = FolderHolo.frame_path(0, FolderHolo.INNER)
+for key, r in FolderHolo.content_rects().items():
+    check(f"content_inside_frame_{key}", inner.contains(r.adjusted(-2, -2, 2, 2)), r)
+check("frame_fits_tile", all(QRectF(0, 0, 100, 100).contains(f.boundingRect()) for f in fr),
+      [f.boundingRect() for f in fr])
 
 src = (ROOT / "gui" / "folder_holo.py").read_text(encoding="utf-8")
 check("no_hardcoded_font_family", "QFont(\"" not in src and "QFont('" not in src)
