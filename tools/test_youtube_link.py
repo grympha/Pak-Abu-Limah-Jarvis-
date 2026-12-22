@@ -49,5 +49,12 @@ check("no_link_no_hang_info", r != "HUNG" and "link" in str(r).lower(), r)
 
 check("no_tk_dialog_left", "simpledialog" not in (ROOT / "actions/youtube_video.py").read_text(encoding="utf-8"))
 
+# ── loading the action must not pull in pyautogui and OpenCV (76 MB, ~1 s) ──
+import subprocess
+code = ("import sys; sys.path.insert(0, '.'); import actions.youtube_video; "
+        "print('cv2' in sys.modules, 'pyautogui' in sys.modules)")
+out = subprocess.run([sys.executable, "-c", code], cwd=str(ROOT), capture_output=True, text=True, timeout=120)
+check("import_without_opencv", out.stdout.strip().splitlines()[-1:] == ["False False"], (out.stdout, out.stderr[-300:]))
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.stdout.flush(); os._exit(1 if fails else 0)
