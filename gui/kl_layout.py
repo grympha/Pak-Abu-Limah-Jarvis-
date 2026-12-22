@@ -14,7 +14,7 @@ from __future__ import annotations
 import datetime as dt
 
 from PyQt6.QtCore import QRect, QEvent, QObject, QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from gui.rumah import GlassCard, _label, date_text, greeting, tr
@@ -41,13 +41,18 @@ def role_text(ai_name: str, user_name: str) -> str:
 
 
 class KLHello(QWidget):
-    """Painted, so it can carry a soft shadow over a bright sky."""
+    """Painted, so it can carry a soft shadow over a bright sky. It sits on the
+    moving city, so it is repainted every frame: the text is drawn once into a
+    picture and that is reused until the words, size or colours change."""
 
     def __init__(self, ai_name: str, user_name: str, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._ai, self._user = ai_name, user_name
         self.setFixedHeight(112)
+        self._pix: QPixmap | None = None
+        self._pix_key = None
+        self.builds = 0                     # how many times the picture was drawn (tests)
 
     def set_names(self, ai_name: str, user_name: str | None = None) -> None:
         self._ai = ai_name
@@ -77,12 +82,30 @@ class KLHello(QWidget):
                    QFontMetrics(px_font(17)).horizontalAdvance(when))
 
     def paintEvent(self, _):
+        role, hello, when = self.lines()
+        dpr = self.devicePixelRatioF() or 1.0
+        key = (role, hello, when, self.width(), self.height(), round(dpr, 3), C.AMB, C.GREEN, C.TEXT)
+        if key != self._pix_key or self._pix is None:
+            img = QImage(max(1, round(self.width() * dpr)), max(1, round(self.height() * dpr)),
+                         QImage.Format.Format_ARGB32_Premultiplied)
+            img.setDevicePixelRatio(dpr)
+            img.fill(0)
+            q = QPainter(img)
+            self.paint_text(q, (role, hello, when))
+            self._pix = QPixmap.fromImage(img)
+            self._pix_key = key
+            self.builds += 1
         p = QPainter(self)
         if not p.isActive():
             return
+        p.drawPixmap(0, 0, self._pix)
+        p.end()
+
+    def paint_text(self, p: QPainter, lines=None) -> None:
+        """Draw the three lines (and Limah's mark) with p, then end it."""
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        role, hello, when = self.lines()
+        role, hello, when = lines or self.lines()
         # the songket diamond that is Limah's mark everywhere on this screen
         p.save()
         p.translate(7, 14)
@@ -306,6 +329,8 @@ class KLOverlay(QObject):
         self.ask.setGeometry(ax, H - ah - 16, aw, ah)
         self.chips.setGeometry(left, H - ah - 16 - ch - 10, W - left - 20, ch)
         self.chips.fit(W - left - 20)
+        if hasattr(self.scene, "set_solid"):          # the city repaints round these, not under them
+            self.scene.set_solid([w.geometry() for w in (self.today, self.chat) if w is not None and w.isVisible()])
         if hasattr(self.scene, "set_avoid"):          # names and tags stay out from under cards
             self.scene.set_avoid([w.geometry() for w in (self.today, self.chat, self.stairs, self.ask, self.lang)
                                   if w is not None and w.isVisible()] + [self._hello_box()])

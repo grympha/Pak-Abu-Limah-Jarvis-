@@ -27,10 +27,10 @@ import time
 import weakref
 
 import numpy as np
-from PyQt6.QtCore import QLineF, QPointF, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QLineF, QPointF, QRect, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QImage, QLinearGradient,
                          QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient,
-                         QTransform)
+                         QRegion, QTransform)
 from PyQt6.QtWidgets import QWidget
 
 from gui import kl_art, kl_city
@@ -206,6 +206,7 @@ class KLScene(QWidget):
     voice wave. See the module docstring."""
 
     tag_clicked = pyqtSignal(str)
+    WAVE_POINTS = 61                                # points along each line of the voice wave
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -238,6 +239,10 @@ class KLScene(QWidget):
         self._board_t: dict = {}
         self._tag_pix: dict = {}
         self._press = None
+        self._solid: list = []                      # nearly opaque cards: not repainted every frame
+        self._names_img = None
+        self._names_key = None
+        self.names_builds = 0                       # how many times the names layer was drawn (tests)
         self._timer = QTimer(self)
         self._timer.setInterval(int(FRAME_S * 1000))
         self._timer.timeout.connect(self._tick)
@@ -311,6 +316,19 @@ class KLScene(QWidget):
         land under one are left out rather than peek out round its edge."""
         self._avoid = [QRectF(r) for r in (rects or [])]
         self.update()
+
+    def set_solid(self, rects) -> None:
+        """Cards solid enough that the city hardly shows through (the chat,
+        Today). An animation frame repaints round them, not under them, so the
+        card and everything in it is not redrawn 30 times a second for
+        nothing. A card still repaints whenever it changes itself."""
+        self._solid = [QRect(r) for r in (rects or [])]
+
+    def frame_region(self) -> QRegion:
+        reg = QRegion(self.rect())
+        for r in self._solid:
+            reg = reg.subtracted(QRegion(r))
+        return reg
 
     def _covered(self, sx, sy, w, h) -> bool:
         """True when a box of w x h at scene point (sx, sy), in the scaled
@@ -397,7 +415,7 @@ class KLScene(QWidget):
         par = self._par
         par[0] += (par[2] - par[0]) * .05
         par[1] += (par[3] - par[1]) * .05
-        self.update()
+        self.update(self.frame_region())
 
     def mouseMoveEvent(self, e):
         W, H = max(1, self.width()), max(1, self.height())
@@ -649,7 +667,32 @@ class KLScene(QWidget):
             p.restore()
 
     def _names(self, p, day):
-        """landmark names (KLCC, Merdeka 118...), drawn live so a card can hide them"""
+        """landmark names (KLCC, Merdeka 118...). They only change when the
+        size, day/night or the cards change, so they are drawn once into a
+        layer the size of the city picture and that layer is blitted with it."""
+        avoid = tuple((r.x(), r.y(), r.width(), r.height()) for r in getattr(self, "_avoid", []) or [])
+        key = (self._geo_key, day, avoid)
+        if self._names_key != key or self._names_img is None:
+            cache = self._cache
+            img = QImage(cache.width(), cache.height(), _FMT)
+            img.setDevicePixelRatio(cache.devicePixelRatio())
+            img.fill(0)
+            q = QPainter(img)
+            q.setRenderHint(QPainter.RenderHint.Antialiasing)
+            q.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+            q.scale(PARALLAX_SCALE, PARALLAX_SCALE)
+            self._draw_names(q, day)
+            q.end()
+            self._names_img = QPixmap.fromImage(img)
+            self._names_key = key
+            self.names_builds += 1
+        ox, oy = getattr(self, "_oxy", (0.0, 0.0))
+        p.save()
+        p.setWorldTransform(QTransform())           # the layer is in screen pixels, like the city
+        p.drawPixmap(QPointF(ox, oy), self._names_img)
+        p.restore()
+
+    def _draw_names(self, p, day):
         names = getattr(self, "_name_cache", None)
         if names is None or names[0] != self._geo_key:
             names = (self._geo_key, kl_city.landmark_labels(self._geo.cam))
@@ -769,13 +812,13 @@ class KLScene(QWidget):
         factor = 1 if voice > .05 else breathe
         mode = (QPainter.CompositionMode.CompositionMode_Screen if day
                 else QPainter.CompositionMode.CompositionMode_Plus)
-        u = np.linspace(0, 1, 121)
+        u = np.linspace(0, 1, self.WAVE_POINTS)
         xs = (cx - half + u * half * 2).tolist()
         env = np.sin(u * math.pi)
         p.save()
         p.setCompositionMode(mode)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        for k, rgb, wdt, al in ((0, (79, 227, 208), 6, .18), (1, (79, 227, 208), 1.6, .9), (2, (240, 184, 74), 1.2, .8)):
+        for k, rgb, wdt, al in ((0, (79, 227, 208), 4.5, .2), (1, (79, 227, 208), 1.6, .9), (2, (240, 184, 74), 1.2, .8)):
             ys = (y + np.sin(u * (9 + k * 3) + t * (2.2 + k * .7) + k) * amp * env
                   * (.6 if k == 2 else 1) * factor).tolist()
             p.setPen(QPen(QColor(rgb[0], rgb[1], rgb[2], int(255 * al * (1 if day else .9))), wdt))
