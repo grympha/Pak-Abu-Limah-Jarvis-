@@ -1,5 +1,5 @@
 """core/kl_feed.py — the facts the KL city screen shows: the next prayer, unread
-email, the gold price, the weather now, and Malaysia's headlines.
+email, the weather now, and Malaysia's headlines.
 
 Each part is fetched on its own and fails on its own: a part that cannot be had
 comes back as None (or an empty list) and the screen leaves it out, so nothing
@@ -17,7 +17,6 @@ import xml.etree.ElementTree as ET
 
 NEWS_URL = "https://news.google.com/rss?hl=ms&gl=MY&ceid=MY:ms"
 NEWS_TIMEOUT_S = 8
-_NUM = re.compile(r"(\d[\d,]*\.\d+|\d[\d,]*)")
 
 
 def next_prayer(fetch_day=None, zone_for=None, pick=None) -> tuple[str, str] | None:
@@ -45,22 +44,6 @@ def unread_count(line=None) -> int | None:
         return 0
     m = re.match(r"(\d+)", text)
     return int(m.group(1)) if m else None
-
-
-def gold_price(run=None) -> str | None:
-    """Gold's bid from MT5 as shown there ('3,682.40'), or None when MT5 can't say."""
-    if run is None:
-        from plugins import mt5_analyst
-        run = mt5_analyst.run
-    text = str(run({"action": "price", "symbol": "gold"}, player=None) or "")
-    m = re.search(r"bid\s+" + _NUM.pattern, text)
-    if not m:
-        return None
-    raw = m.group(1).replace(",", "")
-    try:
-        return f"{float(raw):,.2f}"
-    except ValueError:
-        return None
 
 
 def weather_now(city: str = "", today=None) -> dict | None:
@@ -123,9 +106,9 @@ def split_headline(text: str, width: int = 34) -> tuple[str, str]:
 
 
 def snapshot(parts: dict | None = None) -> dict:
-    """Everything at once, each part guarded. Keys: prayer, email, gold, weather,
+    """Everything at once, each part guarded. Keys: prayer, email, weather,
     news, at (time.time())."""
-    parts = parts or {"prayer": next_prayer, "email": unread_count, "gold": gold_price,
+    parts = parts or {"prayer": next_prayer, "email": unread_count,
                       "weather": weather_now, "news": malaysia_news}
     out = {"at": time.time()}
     for key, fn in parts.items():

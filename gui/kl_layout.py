@@ -1,7 +1,7 @@
 """gui/kl_layout.py — what sits over the KL city screen.
 
 KLHello    who Limah is, the greeting, today's date and the time (top left).
-KLToday    a glass card with today's facts: next prayer, email, weather, gold,
+KLToday    a glass card with today's facts: next prayer, email, weather,
            the drive home. A fact that could not be had says so; none is made up.
 KLChips    quick things to ask, as pills above the ask bar.
 KLOverlay  keeps all of these, the chat and the ask bar in place over the
@@ -130,7 +130,7 @@ class KLHello(QWidget):
 
 
 class KLToday(GlassCard):
-    ROWS = (("prayer", "AMB"), ("email", "GREEN"), ("weather", "ACC2"), ("gold", "AMB"), ("traffic", "RED"))
+    ROWS = (("prayer", "AMB"), ("email", "GREEN"), ("weather", "ACC2"), ("traffic", "RED"))
 
     def __init__(self, parent=None):
         super().__init__("kl.today", parent)
@@ -172,7 +172,6 @@ class KLToday(GlassCard):
         else:
             val = unknown
         self._show("weather", tr("kl.row.weather"), val)
-        self._show("gold", tr("kl.row.gold") + " XAUUSD", f.get("gold") or unknown)
         self._show("traffic", tr("kl.row.traffic"), tr("kl.row.ask"))
 
     def _show(self, key: str, name: str, value: str) -> None:
@@ -309,7 +308,7 @@ class KLOverlay(QObject):
         # open below it) they met: the buttons covered the chips and the ask bar.
         # Then the bottom row moves right of the column, and if the column still
         # does not fit, the Today card gives up height.
-        th = 196
+        th = 175
         sh = self.stairs.sizeHint().height() if self.stairs is not None else 0
         ls = self.lang.sizeHint() if self.lang is not None else None
         col = th + (12 + sh if self.stairs is not None else 0) + (10 + ls.height() if ls is not None else 0)

@@ -2575,8 +2575,6 @@ class MainWindow(QMainWindow):
         if f.get("email") is not None:
             n = f["email"]
             tags["mel"] = (tr("kl.tag.mel"), tr("kl.row.unread", n=n) if n else tr("kl.row.none"))
-        if f.get("gold"):
-            tags["emas"] = (tr("kl.tag.emas"), f["gold"])
         self._kl_scene.set_tags(tags)
         # real headlines join the food, history and places on the billboards
         from gui.kl_art import DEFAULT_CARDS
@@ -2593,7 +2591,7 @@ class MainWindow(QMainWindow):
 
     def _kl_tag(self, tag: str) -> None:
         from gui.rumah import tr
-        key = {"emas": "kl.ask.gold", "mel": "kl.chip.email", "solat": "kl.chip.prayer",
+        key = {"mel": "kl.chip.email", "solat": "kl.chip.prayer",
                "jalan": "kl.chip.traffic"}.get(tag)
         if key:
             self._kl_ask(tr(key))

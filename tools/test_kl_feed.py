@@ -38,10 +38,6 @@ check("email_none", F.unread_count("no unread email") == 0)
 check("email_not_set_up", F.unread_count("") is None)
 check("email_failed_is_unknown", F.unread_count("could not check (timeout)") is None)
 
-# ── gold ─────────────────────────────────────────────────────────────────────
-check("gold_bid", F.gold_price(lambda p, player=None: "XAUUSD: bid 3682.4, ask 3682.7, spread 30 points.") == "3,682.40")
-check("gold_closed", F.gold_price(lambda p, player=None: "No live quote for XAUUSD right now") is None)
-
 # ── weather ──────────────────────────────────────────────────────────────────
 w = F.weather_now("Shah Alam", today=lambda c: {"now_c": 29.4, "rain_chance_pct": 60, "place": c})
 check("weather", w == {"temp": 29, "rain": 60, "place": "Shah Alam"}, w)
@@ -70,6 +66,17 @@ def boom():
 s = F.snapshot({"prayer": lambda: ("Asar", "16:36"), "email": boom, "news": boom})
 check("snapshot_guarded", s["prayer"] == ("Asar", "16:36") and s["email"] is None and s["news"] == [], s)
 
+# the main page has no gold price, so its feed must not ask MT5 for one
+from plugins import mt5_analyst
+asked_mt5 = []
+keep = (mt5_analyst.run, F.next_prayer, F.unread_count, F.weather_now, F.malaysia_news)
+mt5_analyst.run = lambda p, player=None, **k: asked_mt5.append(p) or ""
+F.next_prayer = F.unread_count = F.weather_now = lambda: None
+F.malaysia_news = lambda: []
+s = F.snapshot()
+mt5_analyst.run, F.next_prayer, F.unread_count, F.weather_now, F.malaysia_news = keep
+check("feed_without_gold", "gold" not in s and not asked_mt5, (s, asked_mt5))
+
 # ── the today card shows only what is known ───────────────────────────────────
 from PyQt6.QtWidgets import QApplication
 app = QApplication.instance() or QApplication(sys.argv)
@@ -78,16 +85,16 @@ check("hhmm_12", hhmm_12("16:36") == "4:36 PM" and hhmm_12("05:58") == "5:58 AM"
 card = KLToday()
 waiting = card.rows()
 check("today_waiting_before_facts", all(v for _n, v in waiting.values()), waiting)
-card.set_facts({"prayer": ("Asar", "16:36"), "email": 3, "gold": "3,682.40",
+card.set_facts({"prayer": ("Asar", "16:36"), "email": 3,
                 "weather": {"temp": 29, "rain": 60}, "news": []})
 rows = card.rows()
 check("today_prayer", rows["prayer"] == ("Asar", "4:36 PM"), rows)
 check("today_email", "3" in rows["email"][1], rows)
-check("today_gold", rows["gold"][1] == "3,682.40", rows)
+check("today_has_no_gold", "gold" not in rows and "XAUUSD" not in str(rows), rows)
 check("today_weather", "29" in rows["weather"][1] and "60" in rows["weather"][1], rows)
-card.set_facts({"prayer": None, "email": None, "gold": None, "weather": None, "at": 1})
+card.set_facts({"prayer": None, "email": None, "weather": None, "at": 1})
 rows = card.rows()
-check("today_unknown_is_dash_not_made_up", rows["gold"][1] == "—" and rows["email"][1] == "—", rows)
+check("today_unknown_is_dash_not_made_up", rows["weather"][1] == "—" and rows["email"][1] == "—", rows)
 chips = KLChips()
 got = []
 chips.asked.connect(got.append)
